@@ -93,6 +93,7 @@ void Motor_ApplyWheelTargets(void)
         FL_AngleVelDes, FR_AngleVelDes, RL_AngleVelDes, RR_AngleVelDes
     };
     double peak = 0.0;
+    uint8_t all_zero = 1U;
 
     for (uint32_t i = 0; i < DRIVE_WHEEL_COUNT; ++i) {
         float target = targets[i];
@@ -100,6 +101,7 @@ void Motor_ApplyWheelTargets(void)
             Motor_Stop();
             return;
         }
+        if (target != 0.0f) all_zero = 0U;
         double demand = (double)target / (double)motors[i].max_rad_s;
         if (demand < 0.0) {
             demand = -demand;
@@ -107,6 +109,12 @@ void Motor_ApplyWheelTargets(void)
         if (demand > peak) {
             peak = demand;
         }
+    }
+
+    /* A zero target must stop now, even if the tick has not advanced yet. */
+    if (all_zero != 0U) {
+        Motor_Stop();
+        return;
     }
 
     uint32_t now = HAL_GetTick();

@@ -54,6 +54,10 @@ int main(void)
     FL_AngleVelDes = 40;
     Motor_ApplyWheelTargets();
     assert(duty[0] == 1000 && duty[1] == 0);
+    FL_AngleVelDes = 0;
+    Motor_ApplyWheelTargets();
+    for (unsigned i = 0; i < 4; ++i) assert(duty[i] == 0);
+    assert(FL_AngleVelDes == 0);
     Motor_Stop();
     assert(duty[0] == 0 && FL_AngleVelDes == 0);
     config[1].counts_per_turn = 0;

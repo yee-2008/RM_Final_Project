@@ -8,6 +8,7 @@ static DriveCommand latest_command;
 static ArmAction latest_arm;
 static int initialized;
 static int have_command;
+static int stop_pending;
 
 static int finite_float(float value)
 {
@@ -24,6 +25,7 @@ void Remote_Init(uint32_t timeout)
     latest_command.vy_mm_s = 0.0f;
     latest_command.yaw_deg_s = 0.0f;
     initialized = timeout != 0U;
+    stop_pending = 0;
     have_command = 0;
 }
 
@@ -46,6 +48,7 @@ int Remote_SubmitWithArm(const DriveCommand *command, ArmAction arm, uint32_t re
         return 0;
     }
 
+    if (command->mode == STOP) stop_pending = 1;
     latest_arm = arm;
     latest_command = *command;
     last_received_ms = received_ms;
@@ -59,6 +62,7 @@ int Remote_Read(uint32_t now_ms, DriveCommand *command)
         return 0;
     }
     if ((uint32_t)(now_ms - last_received_ms) >= timeout_ms) {
+        stop_pending = 0;
         have_command = 0;
         latest_command.mode = STOP;
         latest_command.vx_mm_s = 0.0f;
@@ -67,6 +71,12 @@ int Remote_Read(uint32_t now_ms, DriveCommand *command)
         return 0;
     }
 
+    /* Deliver STOP even when another frame arrived before this tick. */
+    if (stop_pending) {
+        stop_pending = 0;
+        *command = (DriveCommand){0};
+        return 1;
+    }
     *command = latest_command;
     return 1;
 }
@@ -75,12 +85,13 @@ int Remote_ReadWithArm(uint32_t now_ms, DriveCommand *command, ArmAction *arm)
 {
     if (!arm) return 0;
     int live = Remote_Read(now_ms, command);
-    *arm = live ? latest_arm : ARM_HOLD;
+    *arm = live && command->mode == MANUAL ? latest_arm : ARM_HOLD;
     return live;
 }
 
 void Remote_Disconnect(void)
 {
+    stop_pending = 0;
     have_command = 0;
     latest_arm = ARM_HOLD;
 }

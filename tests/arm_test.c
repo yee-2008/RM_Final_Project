@@ -70,8 +70,9 @@ int main(void)
     orient_state = END;
     frame("A\n"); tick();
     assert(line_starts == 1 && line_ticks == 1 && chassis_x == 0);
-    frame("S\n"); tick();
-    frame("A\n"); tick();
+    frame("S\nA\n"); tick();
+    assert(line_starts == 1 && chassis_x == 0);
+    tick();
     assert(line_starts == 2 && line_ticks == 2);
     orient_state = LOSE;
     tick();
