@@ -22,6 +22,8 @@
 #include "stm32f4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "main_template.h"
+#include "usart.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -41,6 +43,7 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN PV */
+static volatile uint8_t control_ready;
 
 /* USER CODE END PV */
 
@@ -187,6 +190,7 @@ void SysTick_Handler(void)
   /* USER CODE END SysTick_IRQn 0 */
   HAL_IncTick();
   /* USER CODE BEGIN SysTick_IRQn 1 */
+  if (control_ready) App_Loop();
 
   /* USER CODE END SysTick_IRQn 1 */
 }
@@ -213,5 +217,20 @@ void DMA1_Stream4_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
+void C1_StartControlInterrupts(void)
+{
+  /* Equal preemption priority serializes command updates with control ticks. */
+  HAL_NVIC_SetPriority(USART3_IRQn, HAL_GetTickPrio(), 0);
+  __HAL_UART_CLEAR_OREFLAG(&huart3);
+  control_ready = 1;
+  __HAL_UART_ENABLE_IT(&huart3, UART_IT_RXNE);
+  HAL_NVIC_EnableIRQ(USART3_IRQn);
+}
+
+void USART3_IRQHandler(void)
+{
+  App_PollBluetooth(&huart3);
+}
+
 
 /* USER CODE END 1 */

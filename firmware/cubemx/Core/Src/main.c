@@ -29,6 +29,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "main_template.h"
+#include "audio.h"
+#include "remote_frame.h"
+#include "stm32f4xx_it.h"
 #include "c1_settings.h"
 #include "orient.h"
 
@@ -127,6 +130,9 @@ int main(void)
                   C1_LINE_LATERAL_GAIN, C1_LINE_YAW_GAIN);
 #endif
 
+  C1_StartControlInterrupts();
+  AudioInit();
+  uint8_t playing = 0;
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -136,8 +142,13 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    App_PollBluetooth(&huart3);
-    App_Loop();
+    uint8_t requested = RemoteFrame_AudioPlayingRequested();
+    if (requested != playing) {
+      if (requested) StartPlay();
+      else EndPlay();
+      playing = requested;
+    }
+    Audio_Service();
   }
   /* USER CODE END 3 */
 }

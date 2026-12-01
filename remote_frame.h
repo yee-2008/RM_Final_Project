@@ -8,6 +8,9 @@
  */
 void RemoteFrame_Byte(uint8_t byte, uint32_t received_ms);
 
+/* Audio requests are independent of motion and its watchdog. */
+uint8_t RemoteFrame_AudioPlayingRequested(void);
+
 /* Discard a partial line and clear the remote link state on disconnect. */
 void RemoteFrame_Reset(void);
 

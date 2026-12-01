@@ -1,4 +1,4 @@
-/* The generated C1 main calls these foreground control functions. */
+/* The C1 board serializes receive and control interrupts at equal priority. */
 #include "main.h"
 #include "orient.h"
 #include "main_template.h"
@@ -21,9 +21,7 @@ void App_Init(uint32_t remote_timeout_ms)
     Motor_Stop();
 }
 
-/* Call continuously from the foreground on a dedicated Bluetooth UART, 8N1.
- * Read before the 10 ms control gate so the F407 receive register is drained.
- */
+/* Drain one receive event on the dedicated Bluetooth UART. */
 void App_PollBluetooth(UART_HandleTypeDef *bluetooth)
 {
     static int discard_line;

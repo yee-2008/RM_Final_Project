@@ -54,6 +54,19 @@ int main(void)
     send_line("M,1,2", 403U);
     assert(!Remote_ReadWithArm(500U, &submitted_command, &submitted_arm));
 
+    /* Audio frames neither replace a drive command nor extend its lifetime. */
+    RemoteFrame_Reset();
+    send_line("M,9,0,0,-\n", 501U);
+    send_line("P\r\n", 540U);
+    assert(RemoteFrame_AudioPlayingRequested());
+    assert(Remote_ReadWithArm(550U, &submitted_command, &submitted_arm));
+    assert(submitted_command.vx_mm_s == 9.0f);
+    send_line("Qjunk\n", 570U);
+    assert(RemoteFrame_AudioPlayingRequested());
+    send_line("Q\n", 590U);
+    assert(!RemoteFrame_AudioPlayingRequested());
+    assert(!Remote_ReadWithArm(601U, &submitted_command, &submitted_arm));
+
     /* Explicit reset drops a partial line without poisoning the next one. */
     Remote_Init(1000U);
     RemoteFrame_Reset();

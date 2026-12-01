@@ -61,6 +61,20 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         }
     }
 
+    @Synchronized fun audio(frame: String) {
+        if (!ready) return
+        val target = socket ?: return
+        writer.execute {
+            if (ready && socket === target) {
+                try {
+                    target.outputStream.write(frame.toByteArray(Charsets.US_ASCII))
+                } catch (e: Exception) {
+                    failed(target, "连接已断开")
+                }
+            }
+        }
+    }
+
     private fun transmit() {
         val target: BluetoothSocket
         val frame: String

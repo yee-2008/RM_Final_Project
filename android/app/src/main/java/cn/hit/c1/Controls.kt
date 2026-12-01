@@ -29,7 +29,7 @@ private val Pale = Color(0xFFEAF4F5)
 private enum class ControlPage(val label: String) { CHASSIS("底盘驾驶"), ARM("机械臂点动"), LINE("半自动循迹") }
 
 @Composable
-fun Controls(status: String, connected: Boolean, connect: () -> Unit, send: (Int, Int, Int, Char) -> Unit, stop: () -> Unit, startLine: () -> Unit) {
+fun Controls(status: String, connected: Boolean, connect: () -> Unit, send: (Int, Int, Int, Char) -> Unit, stop: () -> Unit, startLine: () -> Unit, playAudio: () -> Unit, pauseAudio: () -> Unit) {
     var page by remember { mutableStateOf(ControlPage.CHASSIS) }
     var sendingAuto by remember { mutableStateOf(false) }
     var vx by remember { mutableIntStateOf(0) }
@@ -139,7 +139,11 @@ fun Controls(status: String, connected: Boolean, connect: () -> Unit, send: (Int
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("停止：底盘停车，机械臂保持当前位置", color = Color(0xFF7D919A), fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("停止：底盘停车，机械臂保持当前位置", Modifier.weight(1f), color = Color(0xFF7D919A), fontSize = 12.sp)
+            OutlinedButton(onClick = playAudio, enabled = connected) { Text("播放音频") }
+            OutlinedButton(onClick = pauseAudio, enabled = connected) { Text("暂停音频") }
+        }
     }
 }
 

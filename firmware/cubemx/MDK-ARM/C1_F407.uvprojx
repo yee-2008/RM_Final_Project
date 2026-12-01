@@ -582,6 +582,7 @@
           <GroupName>C1 Control</GroupName>
           <Files>
             <File><FileName>main_template.c</FileName><FileType>1</FileType><FilePath>../../../main_template.c</FilePath></File>
+            <File><FileName>audio.c</FileName><FileType>1</FileType><FilePath>../../../audio.c</FilePath></File>
             <File><FileName>actuators.c</FileName><FileType>1</FileType><FilePath>../../../actuators.c</FilePath></File>
             <File><FileName>drive.c</FileName><FileType>1</FileType><FilePath>../../../drive.c</FilePath></File>
             <File><FileName>arm.c</FileName><FileType>1</FileType><FilePath>../../../arm.c</FilePath></File>

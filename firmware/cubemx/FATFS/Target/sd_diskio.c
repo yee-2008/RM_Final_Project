@@ -148,13 +148,16 @@ DRESULT SD_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
 {
   DRESULT res = RES_ERROR;
 
+  const uint32_t timeout_ms = 1000U;
+  uint32_t started = HAL_GetTick();
   if(BSP_SD_ReadBlocks((uint32_t*)buff,
                        (uint32_t) (sector),
-                       count, SD_TIMEOUT) == MSD_OK)
+                       count, timeout_ms) == MSD_OK)
   {
     /* wait until the read operation is finished */
     while(BSP_SD_GetCardState()!= MSD_OK)
     {
+      if (HAL_GetTick() - started >= timeout_ms) return RES_ERROR;
     }
     res = RES_OK;
   }

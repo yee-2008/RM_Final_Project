@@ -13,8 +13,8 @@ Call order in the CubeMX `main()` is:
    `MX_GPIO_Init()`, `MX_TIM5_Init()`, `MX_TIM9_Init()`, and
    `MX_USART3_UART_Init()`.
 3. Call `C1_Bench_Init(&config)` only for an explicitly enabled bench build.
-4. In the foreground loop, call `App_PollBluetooth(&huart3)` continuously and
-   `App_Loop()` continuously; `App_Loop()` enforces the 10 ms control interval.
+4. Enable the USART3 receive interrupt and SysTick control loop. The foreground
+   reads the SD card while the interrupts continue to service the remote and motors.
 
 `C1_BenchConfig.geometry` must contain nonzero wheelbase, track, and radius in
 millimetres, with `Sign` set to `+1` or `-1`. `max_rad_s[4]` is the measured
@@ -59,4 +59,4 @@ MC520P30 标称堵转 3 A，高于 L298 每桥 2 A 的直流绝对最大额定�
 SDIO 时钟来自主 PLL 的 48 MHz 输出，FatFs 在尝试挂载时初始化卡并切换到 4 位模式。
 板载卡座没有独立的卡检测信号，PB7 配内部下拉供 CubeMX 的 FatFs 检测逻辑使用，实物悬空即可。
 I²S2 配置为 48 kHz、16 位主机发送，发送 DMA 为 DMA1 Stream4 Channel0 环形模式。
-工程启动时初始化存储和音频接口，现有 `audio.c` 播放逻辑尚未接入运行流程。
+将 48 kHz、16 位、立体声 PCM WAV（标准 44 字节头）命名为 `a.wav`，放在 FAT 格式卡的根目录，上电前插卡。操作手在 C1 平板点击播放（`P`）或暂停（`Q`）；播放时循环读取音频，串口和 10 ms 控制周期独立于前台读卡。
