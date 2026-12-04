@@ -61,6 +61,7 @@ int Remote_Read(uint32_t now_ms, DriveCommand *command)
     if (!initialized || !have_command || command == 0) {
         return 0;
     }
+    /* 失联后撤销旧指令，重新收到有效帧前保持停车。 */
     if ((uint32_t)(now_ms - last_received_ms) >= timeout_ms) {
         stop_pending = 0;
         have_command = 0;

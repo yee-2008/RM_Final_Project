@@ -42,6 +42,7 @@ fun Controls(status: String, connected: Boolean, connect: () -> Unit, send: (Int
     val currentSend by rememberUpdatedState(send)
     val currentStop by rememberUpdatedState(stop)
     fun reset() {
+        // 取消当前手势。仍在按屏的手指全部松开后，才允许新的运动指令。
         sendingAuto = false
         generation++
         blocked = activePointers > 0
@@ -167,6 +168,7 @@ private fun StickCard(title: String, subtitle: String, enabled: Boolean, generat
                         val length = hypot(delta.x, delta.y)
                         val limited = if (length > radius) delta * (radius / length) else delta
                         position = Offset(limited.x / radius, if (horizontalOnly) 0f else limited.y / radius)
+                        // 摇杆中心留 12% 死区，避免松手附近的小位移触发运动。
                         fun axis(value: Float) = if (kotlin.math.abs(value) < 0.12f) 0 else (value * 100).roundToInt().coerceIn(-100, 100)
                         onMove(axis(position.x), axis(position.y))
                     }

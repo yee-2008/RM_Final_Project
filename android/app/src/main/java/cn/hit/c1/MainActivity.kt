@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
             epoch++
         }
         setContent {
+            // 切换连接时重建控制区，清除旧连接留下的摇杆和按键状态。
             key(epoch) {
                 Controls(status, connected, ::chooseDevice, { vx, vy, yaw, arm ->
                     link.update("M,$vx,$vy,$yaw,$arm\n")

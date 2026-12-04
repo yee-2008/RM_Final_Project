@@ -9,6 +9,7 @@ HAL_StatusTypeDef MotorDriver_Start(const MotorDriver *motor)
 
 void MotorDriver_SetDuty(const MotorDriver *motor, int32_t duty)
 {
+    /* 符号选择电机方向，绝对值是以千分比表示的 EN 占空比。 */
     if (duty > 1000) {
         duty = 1000;
     } else if (duty < -1000) {
@@ -52,5 +53,6 @@ void ServoDriver_SetPulse(const ServoDriver *servo, uint16_t pulse_us)
         pulse_us = servo->max_us;
     }
 
+    /* 舵机定时器每计数 1 µs，比较值可直接写入脉宽。 */
     __HAL_TIM_SET_COMPARE(servo->timer, servo->channel, pulse_us);
 }

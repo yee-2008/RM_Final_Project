@@ -27,7 +27,7 @@ static uint32_t ReadLE32(const uint8_t *p)
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-/* Only the standard 44-byte PCM WAV header is supported. */
+/* 循环播放时回到 44 字节 WAV 头之后，继续填满同一半缓冲。 */
 static int ReadAudio(int16_t *buffer)
 {
     UINT done = 0;
@@ -66,6 +66,7 @@ static void reset_audio(void)
 
 static int load_audio(void)
 {
+    /* TF 卡根目录的 a.wav 使用标准 44 字节头、44.1 kHz/16 位双声道 PCM。 */
     uint8_t header[44];
     UINT count;
     DWORD data_size;
@@ -100,7 +101,7 @@ void AudioInit(void)
     (void)load_audio();
 }
 
-/* Call only from the foreground, never from an interrupt. */
+/* 主循环读 TF 卡并填队列，DMA 中断只从队列拷贝。 */
 void Audio_Service(void)
 {
     if (!audio_ready) return;
@@ -111,6 +112,7 @@ void Audio_Service(void)
         reset_audio();
         return;
     }
+    /* 先写完整的采样数据，再通知 DMA 回调这里有新数据。 */
     __DMB();
     slot_state[slot] = SLOT_READY;
     write_slot ^= 1;
@@ -146,6 +148,7 @@ static void FillReleasedHalf(int16_t *buffer)
         slot_state[slot] = SLOT_FREE;
         read_slot ^= 1;
     } else {
+        /* 读卡来不及供数时补静音，避免重复播放旧样本。 */
         memset(buffer, 0, HALF_BYTES);
     }
 }

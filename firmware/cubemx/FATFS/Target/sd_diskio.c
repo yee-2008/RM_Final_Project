@@ -141,6 +141,7 @@ DRESULT SD_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
 {
   DRESULT res = RES_ERROR;
 
+  /* 传输和卡状态等待共用同一个超时起点，异常时及时返回主循环。 */
   uint32_t started = HAL_GetTick();
   if(BSP_SD_ReadBlocks((uint32_t*)buff,
                        (uint32_t) (sector),

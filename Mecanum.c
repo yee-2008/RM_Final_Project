@@ -1,11 +1,5 @@
-/*这是把底盘速度解算到四个轮子转速的代码
-约定前进方向为x轴，使用右手系，绕z正向旋转的角速度约定为正（就是逆时针转）
-由此得到底盘四个轮子相对中心的坐标
-姑且按照线下培训的代码格式，规定全局结构体变量Wheel_Data，解算函数可直接访问
-Whell_Data可以像Motor_Data一样用函数初始化
-注意方向！这里的AngelVelDes一律取底盘向前为正，实际进行PID解算时应该根据电机朝向和正反转规定取符号*/
-
-/*底盘物理参数由工图数据填写，单位mm，速度暂定mm/s，角速度deg/s*/ 
+/* 麦轮运动学。车体前、左分别为 +X、+Y，逆时针为正。
+ * 几何单位为 mm，车体速度用 mm/s 和 deg/s，轮速用 rad/s。单轮朝前滚动为正。 */
 #include "wheel.h"
 
 #define PI 3.1416f
@@ -22,6 +16,7 @@ Wheel_DataTypedef Wheel_Data;
 
 int Wheel_GeometryValid(const Wheel_DataTypedef *geometry)
 {
+    /* O 型轴距等于轮距时，当前解算的旋转项为零。 */
     return geometry->Wheelbase && geometry->Track && geometry->Radius &&
            (geometry->Sign == 1 || geometry->Sign == -1) &&
            !(geometry->Sign == 1 && geometry->Wheelbase == geometry->Track);

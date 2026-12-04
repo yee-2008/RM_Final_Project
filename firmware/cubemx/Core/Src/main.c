@@ -113,6 +113,7 @@ int main(void)
   MX_I2S2_Init();
   MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
+  /* 编码器按左前、右前、左后、右后启动，再开放控制中断。 */
   TIM_HandleTypeDef *const encoders[] = {&htim2, &htim3, &htim4, &htim1};
   for (unsigned i = 0; i < sizeof encoders / sizeof encoders[0]; ++i) {
     if (HAL_TIM_Encoder_Start(encoders[i], TIM_CHANNEL_ALL) != HAL_OK) Error_Handler();
@@ -142,6 +143,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    /* 串口中断只登记播放请求，主循环处理读卡和 DMA 启停。 */
     uint32_t request_sequence = RemoteFrame_AudioRequestSequence();
     if (request_sequence != audio_request_sequence) {
       audio_request_sequence = request_sequence;

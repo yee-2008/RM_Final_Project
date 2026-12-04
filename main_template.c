@@ -42,6 +42,7 @@ void App_PollBluetooth(UART_HandleTypeDef *bluetooth)
 
 }
 
+/* SysTick 调用此入口，每 10 ms 更新一次控制。 */
 void App_Loop(void)
 {
     uint32_t now = HAL_GetTick();

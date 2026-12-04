@@ -23,6 +23,7 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     private var wakePending = false
 
     init {
+        // 每 50 ms 重发当前运动指令，供车端判断遥控是否失联。
         writer.scheduleWithFixedDelay({ transmit() }, 0, 50, TimeUnit.MILLISECONDS)
     }
 
@@ -81,6 +82,7 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         synchronized(this) {
             if (!ready) return
             target = socket ?: return
+            // 即使停止帧之后已经收到新摇杆值，也先发送一次停止帧。
             frame = if (stopPending) "S\n" else command
             stopPending = false
         }

@@ -63,6 +63,7 @@ static int parse_int16(const char **cursor, int16_t *value, char delimiter)
     return 1;
 }
 
+/* S 停车，A 循迹，M,vx,vy,yaw,arm 手动控制，速度单位为 mm/s 和 deg/s。 */
 static int parse_frame(char *line, DriveCommand *command, ArmAction *arm)
 {
     const char *p = line;
@@ -122,6 +123,7 @@ static void submit_line(uint32_t received_ms)
         frame[--frame_length] = '\0';
     }
     if (frame_length == 1U && (frame[0] == 'P' || frame[0] == 'Q')) {
+        /* P 播放，Q 暂停。序号让重复发送的播放指令也能触发读卡重试。 */
         audio_play_requested = frame[0] == 'P';
         ++audio_request_sequence;
     } else if (parse_frame(frame, &command, &arm)) {
@@ -150,6 +152,7 @@ void RemoteFrame_Byte(uint8_t byte, uint32_t received_ms)
         discard_line = 1;
         return;
     }
+    /* 用首字节时间计算有效期，慢慢到齐的帧不会被当作刚收到。 */
     if (frame_length == 0U) first_byte_ms = received_ms;
     frame[frame_length++] = (char)byte;
 }

@@ -13,6 +13,7 @@ static int8_t last_direction[DRIVE_WHEEL_COUNT];
 static uint8_t zero_output[DRIVE_WHEEL_COUNT];
 static uint8_t stopped_samples[DRIVE_WHEEL_COUNT];
 static uint32_t zero_since_ms[DRIVE_WHEEL_COUNT];
+/* 【Watch 调参】各轮速度环 Kp，顺序为左前、右前、左后、右后。 */
 volatile float c1_wheel_kp[DRIVE_WHEEL_COUNT];
 
 #define STOPPED_SAMPLES_REQUIRED 3U
@@ -24,6 +25,7 @@ static uint8_t encoder_usable(uint32_t i)
 
 static int64_t encoder_delta(uint32_t i, uint32_t count)
 {
+    /* 用计数器的满量程回绕恢复带符号增量，兼容 16/32 位定时器。 */
     uint32_t mask = __HAL_TIM_GET_AUTORELOAD(motors[i].encoder);
     uint32_t delta = (count - previous_count[i]) & mask;
     int64_t ticks = delta;
@@ -185,6 +187,7 @@ void Motor_ApplyWheelTargets(void)
     }
     if (feedback_active != 0U && elapsed_ms == 0U) return;
     previous_ms = now;
+    /* 任一轮达到标定上限时同时缩放四轮，保留原运动方向。 */
     double scale = peak > 1.0 ? 1.0 / peak : 1.0;
     for (uint32_t i = 0; i < DRIVE_WHEEL_COUNT; ++i) {
         double requested = targets[i] * scale;
@@ -196,6 +199,7 @@ void Motor_ApplyWheelTargets(void)
             previous_count[i] = count;
             if (zero_output[i] != 0U) record_stopped_sample(i, ticks);
             if (encoders_ready != 0U && gains[i] != 0.0f) {
+                /* 2π × 1000 将圈/毫秒换成 rad/s，P 项叠加到目标轮速。 */
                 double measured = ticks * 6283.185307179586 /
                                   ((double)motors[i].counts_per_turn * elapsed_ms);
                 corrected += gains[i] * (requested - measured);
@@ -207,6 +211,7 @@ void Motor_ApplyWheelTargets(void)
         if (requested == 0.0) duty = 0.0;
         int32_t duty_command = (int32_t)duty;
         int8_t direction = duty_command > 0 ? 1 : duty_command < 0 ? -1 : 0;
+        /* 反向前先切断输出，随后用编码器静止采样或已标定延时判定放行。 */
         if (direction != 0 && last_direction[i] != 0 && direction != last_direction[i]) {
             if (zero_output[i] == 0U) {
                 MotorDriver_SetDuty(&motors[i].motor, 0);

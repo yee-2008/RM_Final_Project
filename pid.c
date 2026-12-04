@@ -10,7 +10,8 @@ float limit(float control ,float max){
     return control;
 }
 
-//PID计算
+/* 【PID 计算】误差 = 目标 - 实测。I 累加误差，D 取相邻两次误差差值。
+ * 这里不单独乘除采样周期，Ki、Kd 按实际控制周期整定。 */
 float calculate(PID *p,float now){
     float error=p->goal-now;
     p->error_all+=error;
