@@ -616,6 +616,11 @@
           <GroupName>C1 Control</GroupName>
           <Files>
             <File>
+              <FileName>c1_settings.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>../Core/Inc/c1_settings.h</FilePath>
+            </File>
+            <File>
               <FileName>main_template.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../main_template.c</FilePath>
