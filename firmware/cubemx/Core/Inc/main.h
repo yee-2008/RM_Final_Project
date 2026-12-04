@@ -105,8 +105,8 @@ void Error_Handler(void);
 #define LINE_R3_GPIO_Port GPIOD
 #define LINE_R2_Pin GPIO_PIN_6
 #define LINE_R2_GPIO_Port GPIOB
-#define SD_DETECT_Pin GPIO_PIN_7
-#define SD_DETECT_GPIO_Port GPIOB
+#define SD_DETECT_Pin GPIO_PIN_6
+#define SD_DETECT_GPIO_Port GPIOE
 #define LINE_F0_Pin GPIO_PIN_0
 #define LINE_F0_GPIO_Port GPIOE
 
