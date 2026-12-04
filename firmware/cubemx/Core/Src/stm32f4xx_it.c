@@ -220,16 +220,16 @@ void DMA1_Stream4_IRQHandler(void)
 void C1_StartControlInterrupts(void)
 {
   /* Equal preemption priority serializes command updates with control ticks. */
-  HAL_NVIC_SetPriority(USART3_IRQn, HAL_GetTickPrio(), 0);
-  __HAL_UART_CLEAR_OREFLAG(&huart3);
+  HAL_NVIC_SetPriority(USART1_IRQn, HAL_GetTickPrio(), 0);
+  __HAL_UART_CLEAR_OREFLAG(&huart1);
   control_ready = 1;
-  __HAL_UART_ENABLE_IT(&huart3, UART_IT_RXNE);
-  HAL_NVIC_EnableIRQ(USART3_IRQn);
+  __HAL_UART_ENABLE_IT(&huart1, UART_IT_RXNE);
+  HAL_NVIC_EnableIRQ(USART1_IRQn);
 }
 
-void USART3_IRQHandler(void)
+void USART1_IRQHandler(void)
 {
-  App_PollBluetooth(&huart3);
+  App_PollBluetooth(&huart1);
 }
 
 

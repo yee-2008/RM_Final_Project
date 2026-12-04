@@ -16,7 +16,7 @@ HAL_StatusTypeDef C1_Bench_Init(const C1_BenchConfig *config)
         config->geometry.Radius == 0U ||
         (config->geometry.Sign != 1 && config->geometry.Sign != -1) ||
         htim5.Instance != TIM5 || htim9.Instance != TIM9 ||
-        huart3.Instance != USART3) {
+        huart1.Instance != USART1) {
         Motor_Stop();
         return HAL_ERROR;
     }

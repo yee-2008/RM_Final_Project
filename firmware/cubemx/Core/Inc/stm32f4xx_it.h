@@ -58,7 +58,7 @@ void SysTick_Handler(void);
 void DMA1_Stream4_IRQHandler(void);
 /* USER CODE BEGIN EFP */
 void C1_StartControlInterrupts(void);
-void USART3_IRQHandler(void);
+void USART1_IRQHandler(void);
 
 /* USER CODE END EFP */
 

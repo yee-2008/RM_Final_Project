@@ -11,9 +11,9 @@ Call order in the CubeMX `main()` is:
 1. `HAL_Init()` and the HSI `SystemClock_Config()`.
 2. Initialize the configured peripherals. The motor glue needs
    `MX_GPIO_Init()`, `MX_TIM5_Init()`, `MX_TIM9_Init()`, and
-   `MX_USART3_UART_Init()`.
+   `MX_USART1_UART_Init()`.
 3. Call `C1_Bench_Init(&config)` only for an explicitly enabled bench build.
-4. Enable the USART3 receive interrupt and SysTick control loop. The foreground
+4. Enable the USART1 receive interrupt and SysTick control loop. The foreground
    reads the SD card while the interrupts continue to service the remote and motors.
 
 `C1_BenchConfig.geometry` must contain nonzero wheelbase, track, and radius in
@@ -49,7 +49,7 @@ MC520P30 标称堵转 3 A，高于 L298 每桥 2 A 的直流绝对最大额定�
 | 夹爪舵机 | PB15（J3-48），TIM12_CH2 |
 | 前排循迹 OUT1–8 | PE0、PE7、PE8、PE10、PE12、PE13、PE14、PE15（J3-12、J2-35、J2-36、J2-38、J2-40、J2-41、J2-42、J2-43） |
 | 后排循迹 OUT1–8 | PD0、PD1、PB6、PD7、PD8、PD9、PD10、PD11（J3-26、J3-25、J3-16、J3-19、J3-47、J3-46、J3-45、J3-44） |
-| HC-05 | RXD 接 PB10（J2-44），TXD 接 PB11（J2-45），USART3 9600 8N1。PE2（J2-11）预留为输入，按模块额外脚的用途确认方向。 |
+| HC-05 | RXD 接 PA9，TXD 接 PA10，USART1 9600 8N1。PE2（J2-11）预留为输入，按模块额外脚的用途确认方向。 |
 | 板载 TF 卡 | SDIO D0–D3 为 PC8–PC11，CLK 为 PC12，CMD 为 PD2。 |
 | I²S2 功放 | BCLK 接 PB13（J2-47），WS 接 PB12（J2-46），DIN 接 PC3（J2-20）。三线输出，MCLK 禁用。 |
 

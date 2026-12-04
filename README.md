@@ -17,7 +17,7 @@ The iHiter RM final project
 
 | 运行入口 | 实际调用 |
 | --- | --- |
-| USART3 收到字节 | 串口中断 → `App_PollBluetooth` → `RemoteFrame_Byte`，解析运动或音频帧 |
+| USART1 收到字节 | 串口中断 → `App_PollBluetooth` → `RemoteFrame_Byte`，解析运动或音频帧 |
 | SysTick，每 10 ms 执行控制 | `App_Loop` → 手动调用 `Arm_Tick`、`Robot_To_Wheel`，自动循迹调用 `autoControl` → `calculate`（PID）及 `Robot_To_Wheel` → `Motor_ApplyWheelTargets` |
 | 前台循环 | 按平板的播放或暂停请求调用 `StartPlay` 或 `EndPlay`，由 `Audio_Service` 从 SD 卡补充 I²S 音频数据 |
 
@@ -25,7 +25,7 @@ The iHiter RM final project
 - `Motor_Stop()` 停止底盘并清除旧轮速目标。
 - `Motor_ApplyWheelTargets()` 将四轮角速度目标交给电机控制。
 - 手动和循迹共用 `wheel.h` 中的 `Robot_To_Wheel()`。先按实车填写 `Wheel_Data` 的轴距、轮距、轮半径（mm）和装轮符号（±1）。
-- 蓝牙接收层在 USART3 中断中将完整解码的命令交给 `Remote_Submit(&cmd, received_ms)`。接收时间与主循环均使用 `HAL_GetTick()`。遥控端须周期性更新有效指令，松手发送 STOP，重连时清理排队的旧指令。超时参数应大于正常发送间隔并经断联实测。
+- 蓝牙接收层在 USART1 中断中将完整解码的命令交给 `Remote_Submit(&cmd, received_ms)`。接收时间与主循环均使用 `HAL_GetTick()`。遥控端须周期性更新有效指令，松手发送 STOP，重连时清理排队的旧指令。超时参数应大于正常发送间隔并经断联实测。
 - 启用循迹前调用 `OrientConfigure(forward_mm_s, turn_deg_s, lateral_gain_mm_s, yaw_gain_deg_s)`。前两项是前进速度和转弯速度，后两项是每单位传感器偏差对应的横向和角速度比例增益。默认输出为零，增益符号、速度和黑线电平应在台架确认。
 
 ## L298N 电机与 PWM 舵机驱动
@@ -43,7 +43,7 @@ The iHiter RM final project
 C1 设计有两个 roll 轴、一套齿轮齿条升降和一个夹爪。飞书说明给出的升降行程是 30 mm。程序按近底盘 roll、近夹爪 roll、升降、夹爪四个逻辑通道控制，每次手动点动一个关节，同时可以驾驶底盘。取物时先闭爪、抬离限位，再后退；运输时保持夹爪的最后目标位置。
 
 1. 在 CubeMX 中配置四路舵机 PWM 和一个蓝牙 UART（8N1，波特率与模块一致）。将 `arm.c`、`remote_frame.c` 连同原有驱动加入工程。用 `ArmJoint joints[ARM_JOINT_COUNT]` 填写各通道的定时器、通道、两端安全脉宽、上电初始脉宽和 `positive_step_us`。最后一项表示每个 10 ms 周期的脉宽增量，符号决定正转、上升或闭爪的方向。四组数据均需在实际机构上标定。
-2. 在定时器初始化后调用 `Arm_Init(joints)`，检查返回值为 `HAL_OK`。该函数会启动全部舵机并输出初始脉宽。遥控由 `App_Init(remote_timeout_ms)` 初始化。固件在 USART3 接收中断中取字节，SysTick 驱动 10 ms 控制周期；串口溢出会丢弃损坏的一行并撤销旧的运动指令。
+2. 在定时器初始化后调用 `Arm_Init(joints)`，检查返回值为 `HAL_OK`。该函数会启动全部舵机并输出初始脉宽。遥控由 `App_Init(remote_timeout_ms)` 初始化。固件在 USART1 接收中断中取字节，SysTick 驱动 10 ms 控制周期；串口溢出会丢弃损坏的一行并撤销旧的运动指令。
 3. 手机蓝牙串口端发送 ASCII 文本，每帧以换行结束。手动帧格式为 `M,vx,vy,yaw,key`，前两项是 mm/s，第三项是 deg/s。四项同时更新，单独动臂时三个速度都填 0。按住时周期重发，重发间隔须小于配置的超时。松键发送保持帧。
 
 | key | 机械臂动作 |

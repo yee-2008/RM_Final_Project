@@ -108,7 +108,7 @@ int main(void)
   MX_TIM10_Init();
   MX_TIM11_Init();
   MX_TIM12_Init();
-  MX_USART3_UART_Init();
+  MX_USART1_UART_Init();
   MX_SDIO_SD_Init();
   MX_I2S2_Init();
   MX_FATFS_Init();
