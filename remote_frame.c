@@ -11,10 +11,16 @@ static size_t frame_length;
 static uint32_t first_byte_ms;
 static int discard_line;
 static volatile uint8_t audio_play_requested;
+static volatile uint32_t audio_request_sequence;
 
 uint8_t RemoteFrame_AudioPlayingRequested(void)
 {
     return audio_play_requested;
+}
+
+uint32_t RemoteFrame_AudioRequestSequence(void)
+{
+    return audio_request_sequence;
 }
 
 void RemoteFrame_Reset(void)
@@ -117,6 +123,7 @@ static void submit_line(uint32_t received_ms)
     }
     if (frame_length == 1U && (frame[0] == 'P' || frame[0] == 'Q')) {
         audio_play_requested = frame[0] == 'P';
+        ++audio_request_sequence;
     } else if (parse_frame(frame, &command, &arm)) {
         (void)Remote_SubmitWithArm(&command, arm, received_ms);
     }
@@ -138,6 +145,7 @@ void RemoteFrame_Byte(uint8_t byte, uint32_t received_ms)
         return;
     }
     if (byte == 0U || frame_length >= sizeof(frame) - 1U) {
+        Remote_Disconnect();
         frame_length = 0U;
         discard_line = 1;
         return;

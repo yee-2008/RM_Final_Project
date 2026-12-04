@@ -13,6 +13,7 @@ typedef struct{
 extern Wheel_DataTypedef Wheel_Data;
 extern float FL_AngleVelDes, FR_AngleVelDes, RL_AngleVelDes, RR_AngleVelDes;
 extern float Robot_Vx, Robot_Vy, Robot_AngleVel;
+int Wheel_GeometryValid(const Wheel_DataTypedef *geometry);
 void Robot_To_Wheel(float vx, float vy, float yaw);
 void Wheel_To_Robot(float fl, float fr, float rl, float rr);
 

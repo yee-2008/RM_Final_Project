@@ -88,5 +88,81 @@ int main(void)
     now += 10;
     Motor_ApplyWheelTargets();
     assert(duty[0] == 500 && duty[1] == 500);
+
+    /* A reverse request drops EN and waits for three still encoder samples. */
+    c1_wheel_kp[0] = 0.0f;
+    FL_AngleVelDes = -10;
+    timer[0].cnt += 5;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+    for (unsigned i = 0; i < 5; ++i) {
+        Motor_ApplyWheelTargets();
+        assert(duty[0] == 0);
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        now += 10;
+        Motor_ApplyWheelTargets();
+        assert(duty[0] == 0);
+    }
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == -500);
+
+    /* Open-loop reversal waits the calibrated zero-output delay. */
+    for (unsigned i = 0; i < 4; ++i) {
+        config[i].encoder = NULL;
+        config[i].counts_per_turn = 0;
+        config[i].reversal_delay_ms = 30;
+    }
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = 10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 500);
+    FL_AngleVelDes = -10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+    now += 29;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+    now += 1;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == -500);
+
+    /* No encoder and no calibrated delay means reversal stays locked out. */
+    for (unsigned i = 0; i < 4; ++i) config[i].reversal_delay_ms = 0;
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = 10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 500);
+    FL_AngleVelDes = -10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    now += 100;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+
+    /* Feedback may reverse computed duty even while the target stays positive. */
+    for (unsigned i = 0; i < 4; ++i) {
+        config[i].encoder = &timer[i];
+        config[i].counts_per_turn = 1000;
+        config[i].reversal_delay_ms = 0;
+    }
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = 10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 500);
+    c1_wheel_kp[0] = 10.0f;
+    timer[0].cnt += 100;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] >= 0);
     return 0;
 }

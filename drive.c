@@ -9,7 +9,36 @@ static uint8_t motor_initialized;
 static uint8_t encoders_ready;
 static uint32_t previous_count[DRIVE_WHEEL_COUNT];
 static uint32_t previous_ms;
+static int8_t last_direction[DRIVE_WHEEL_COUNT];
+static uint8_t zero_output[DRIVE_WHEEL_COUNT];
+static uint8_t stopped_samples[DRIVE_WHEEL_COUNT];
+static uint32_t zero_since_ms[DRIVE_WHEEL_COUNT];
 volatile float c1_wheel_kp[DRIVE_WHEEL_COUNT];
+
+#define STOPPED_SAMPLES_REQUIRED 3U
+
+static uint8_t encoder_usable(uint32_t i)
+{
+    return motors[i].encoder != NULL && motors[i].counts_per_turn != 0;
+}
+
+static int64_t encoder_delta(uint32_t i, uint32_t count)
+{
+    uint32_t mask = __HAL_TIM_GET_AUTORELOAD(motors[i].encoder);
+    uint32_t delta = (count - previous_count[i]) & mask;
+    int64_t ticks = delta;
+    if (delta > mask / 2U) ticks -= (int64_t)mask + 1;
+    return ticks;
+}
+
+static void record_stopped_sample(uint32_t i, int64_t ticks)
+{
+    if (ticks == 0) {
+        if (stopped_samples[i] < STOPPED_SAMPLES_REQUIRED) ++stopped_samples[i];
+    } else {
+        stopped_samples[i] = 0U;
+    }
+}
 
 static uint8_t valid_speed(float speed)
 {
@@ -46,6 +75,10 @@ HAL_StatusTypeDef Motor_Init(const DriveMotorConfig config[DRIVE_WHEEL_COUNT])
     encoders_ready = 1U;
     for (uint32_t i = 0; i < DRIVE_WHEEL_COUNT; ++i) {
         motors[i] = config[i];
+        last_direction[i] = 0;
+        zero_output[i] = 1U;
+        stopped_samples[i] = 0U;
+        zero_since_ms[i] = HAL_GetTick();
         c1_wheel_kp[i] = config[i].feedback_gain;
         if (config[i].encoder == NULL || config[i].counts_per_turn == 0) {
             encoders_ready = 0U;
@@ -79,13 +112,25 @@ void Motor_Stop(void)
     RR_AngleVelDes = 0.0f;
 
     if (motor_initialized != 0U) {
+        uint32_t now = HAL_GetTick();
+        uint8_t new_sample = (uint32_t)(now - previous_ms) != 0U;
         for (uint32_t i = 0; i < DRIVE_WHEEL_COUNT; ++i) {
             MotorDriver_SetDuty(&motors[i].motor, 0);
-            if (encoders_ready != 0U) {
-                previous_count[i] = __HAL_TIM_GET_COUNTER(motors[i].encoder);
+            uint8_t was_zero = zero_output[i];
+            if (was_zero == 0U) {
+                zero_output[i] = 1U;
+                zero_since_ms[i] = now;
+                stopped_samples[i] = 0U;
+            }
+            if (encoder_usable(i)) {
+                uint32_t count = __HAL_TIM_GET_COUNTER(motors[i].encoder);
+                if (was_zero != 0U && new_sample != 0U) {
+                    record_stopped_sample(i, encoder_delta(i, count));
+                }
+                previous_count[i] = count;
             }
         }
-        previous_ms = HAL_GetTick();
+        previous_ms = now;
     }
 }
 
@@ -144,17 +189,13 @@ void Motor_ApplyWheelTargets(void)
     for (uint32_t i = 0; i < DRIVE_WHEEL_COUNT; ++i) {
         double requested = targets[i] * scale;
         double corrected = requested;
-        if (encoders_ready != 0U) {
-            TIM_HandleTypeDef *encoder = motors[i].encoder;
-            uint32_t count = __HAL_TIM_GET_COUNTER(encoder);
-            uint32_t last_count = previous_count[i];
+        int64_t ticks = 0;
+        if (encoder_usable(i) && elapsed_ms != 0U) {
+            uint32_t count = __HAL_TIM_GET_COUNTER(motors[i].encoder);
+            ticks = encoder_delta(i, count);
             previous_count[i] = count;
-            if (gains[i] != 0.0f) {
-                uint32_t mask = __HAL_TIM_GET_AUTORELOAD(encoder);
-                uint32_t delta = (count - last_count) & mask;
-                /* C1 uses the full 16- or 32-bit period on each encoder timer. */
-                int64_t ticks = delta;
-                if (delta > mask / 2U) ticks -= (int64_t)mask + 1;
+            if (zero_output[i] != 0U) record_stopped_sample(i, ticks);
+            if (encoders_ready != 0U && gains[i] != 0.0f) {
                 double measured = ticks * 6283.185307179586 /
                                   ((double)motors[i].counts_per_turn * elapsed_ms);
                 corrected += gains[i] * (requested - measured);
@@ -164,6 +205,35 @@ void Motor_ApplyWheelTargets(void)
         if (duty > 1000.0) duty = 1000.0;
         if (duty < -1000.0) duty = -1000.0;
         if (requested == 0.0) duty = 0.0;
-        MotorDriver_SetDuty(&motors[i].motor, (int32_t)duty);
+        int32_t duty_command = (int32_t)duty;
+        int8_t direction = duty_command > 0 ? 1 : duty_command < 0 ? -1 : 0;
+        if (direction != 0 && last_direction[i] != 0 && direction != last_direction[i]) {
+            if (zero_output[i] == 0U) {
+                MotorDriver_SetDuty(&motors[i].motor, 0);
+                zero_output[i] = 1U;
+                zero_since_ms[i] = now;
+                stopped_samples[i] = 0U;
+                if (encoder_usable(i)) {
+                    previous_count[i] = __HAL_TIM_GET_COUNTER(motors[i].encoder);
+                }
+                continue;
+            }
+            uint8_t stopped = encoder_usable(i)
+                ? stopped_samples[i] >= STOPPED_SAMPLES_REQUIRED
+                : motors[i].reversal_delay_ms != 0U &&
+                  (uint32_t)(now - zero_since_ms[i]) >= motors[i].reversal_delay_ms;
+            if (!stopped) {
+                MotorDriver_SetDuty(&motors[i].motor, 0);
+                continue;
+            }
+        }
+        if ((direction == 0 || duty == 0.0) && zero_output[i] == 0U) {
+            zero_output[i] = 1U;
+            zero_since_ms[i] = now;
+            stopped_samples[i] = 0U;
+        }
+        MotorDriver_SetDuty(&motors[i].motor, duty_command);
+        if (direction != 0) last_direction[i] = direction;
+        zero_output[i] = direction == 0 ? 1U : 0U;
     }
 }

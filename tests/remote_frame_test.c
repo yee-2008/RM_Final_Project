@@ -74,10 +74,11 @@ int main(void)
     assert(Remote_ReadWithArm(404U, &submitted_command, &submitted_arm));
     assert(submitted_command.vx_mm_s == 4.0f);
 
-    /* Overflow discards through LF, then accepts the next full line. */
+    /* Overflow cancels live motion before LF, then accepts the next full line. */
     for (i = 0U; i < 60U; ++i) {
         RemoteFrame_Byte('x', 500U);
     }
+    assert(!Remote_ReadWithArm(500U, &submitted_command, &submitted_arm));
     RemoteFrame_Byte('\n', 500U);
     send_line("S\n", 501U);
     assert(Remote_ReadWithArm(501U, &submitted_command, &submitted_arm));

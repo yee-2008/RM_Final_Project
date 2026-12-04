@@ -2,6 +2,7 @@
 
 HAL_StatusTypeDef MotorDriver_Start(const MotorDriver *motor)
 {
+    __HAL_TIM_DISABLE_OCxPRELOAD(motor->timer, motor->channel);
     MotorDriver_SetDuty(motor, 0);
     return HAL_TIM_PWM_Start(motor->timer, motor->channel);
 }
@@ -14,16 +15,26 @@ void MotorDriver_SetDuty(const MotorDriver *motor, int32_t duty)
         duty = -1000;
     }
 
-    /* Request zero duty while updating the direction pins. */
-    __HAL_TIM_SET_COMPARE(motor->timer, motor->channel, 0);
-    HAL_GPIO_WritePin(motor->in1_port, motor->in1_pin,
-                     duty > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(motor->in2_port, motor->in2_pin,
-                     duty < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET);
-
     uint32_t magnitude = (uint32_t)(duty < 0 ? -duty : duty);
     uint32_t period = __HAL_TIM_GET_AUTORELOAD(motor->timer);
     uint32_t compare = (uint32_t)((uint64_t)period * magnitude / 1000U);
+
+    if (duty == 0) {
+        __HAL_TIM_SET_COMPARE(motor->timer, motor->channel, 0);
+        HAL_GPIO_WritePin(motor->in1_port, motor->in1_pin, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(motor->in2_port, motor->in2_pin, GPIO_PIN_RESET);
+        return;
+    }
+
+    GPIO_PinState in1 = duty > 0 ? GPIO_PIN_SET : GPIO_PIN_RESET;
+    GPIO_PinState in2 = duty < 0 ? GPIO_PIN_SET : GPIO_PIN_RESET;
+    if (HAL_GPIO_ReadPin(motor->in1_port, motor->in1_pin) != in1 ||
+        HAL_GPIO_ReadPin(motor->in2_port, motor->in2_pin) != in2) {
+        /* Motor channels run without CCR preload so this write drops EN now. */
+        __HAL_TIM_SET_COMPARE(motor->timer, motor->channel, 0);
+        HAL_GPIO_WritePin(motor->in1_port, motor->in1_pin, in1);
+        HAL_GPIO_WritePin(motor->in2_port, motor->in2_pin, in2);
+    }
     __HAL_TIM_SET_COMPARE(motor->timer, motor->channel, compare);
 }
 

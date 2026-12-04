@@ -11,6 +11,8 @@ typedef struct {
     uint32_t remote_timeout_ms;
     int32_t counts_per_turn[DRIVE_WHEEL_COUNT];
     float feedback_gain;
+    /* Calibrated zero-output delay for wheels without a usable encoder. */
+    uint32_t reversal_delay_ms[DRIVE_WHEEL_COUNT];
 } C1_BenchConfig;
 
 /* Call only after CubeMX GPIO, TIM5, and USART1 initialization. */

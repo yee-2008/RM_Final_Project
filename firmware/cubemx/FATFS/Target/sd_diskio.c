@@ -30,14 +30,7 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
-/* use the default SD timout as defined in the platform BSP driver*/
-#if defined(SDMMC_DATATIMEOUT)
-#define SD_TIMEOUT SDMMC_DATATIMEOUT
-#elif defined(SD_DATATIMEOUT)
-#define SD_TIMEOUT SD_DATATIMEOUT
-#else
-#define SD_TIMEOUT 30 * 1000
-#endif
+#define SD_TIMEOUT 1000U
 
 #define SD_DEFAULT_BLOCK_SIZE 512
 
@@ -148,16 +141,15 @@ DRESULT SD_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
 {
   DRESULT res = RES_ERROR;
 
-  const uint32_t timeout_ms = 1000U;
   uint32_t started = HAL_GetTick();
   if(BSP_SD_ReadBlocks((uint32_t*)buff,
                        (uint32_t) (sector),
-                       count, timeout_ms) == MSD_OK)
+                       count, SD_TIMEOUT) == MSD_OK)
   {
     /* wait until the read operation is finished */
     while(BSP_SD_GetCardState()!= MSD_OK)
     {
-      if (HAL_GetTick() - started >= timeout_ms) return RES_ERROR;
+      if (HAL_GetTick() - started >= SD_TIMEOUT) return RES_ERROR;
     }
     res = RES_OK;
   }
@@ -181,6 +173,7 @@ DRESULT SD_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
 DRESULT SD_write(BYTE lun, const BYTE *buff, DWORD sector, UINT count)
 {
   DRESULT res = RES_ERROR;
+  uint32_t started = HAL_GetTick();
 
   if(BSP_SD_WriteBlocks((uint32_t*)buff,
                         (uint32_t)(sector),
@@ -189,6 +182,7 @@ DRESULT SD_write(BYTE lun, const BYTE *buff, DWORD sector, UINT count)
 	/* wait until the Write operation is finished */
     while(BSP_SD_GetCardState() != MSD_OK)
     {
+      if (HAL_GetTick() - started >= SD_TIMEOUT) return RES_ERROR;
     }
     res = RES_OK;
   }

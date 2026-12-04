@@ -130,9 +130,9 @@ int main(void)
                   C1_LINE_LATERAL_GAIN, C1_LINE_YAW_GAIN);
 #endif
 
+  uint32_t audio_request_sequence = RemoteFrame_AudioRequestSequence();
   C1_StartControlInterrupts();
   AudioInit();
-  uint8_t playing = 0;
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -142,11 +142,11 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    uint8_t requested = RemoteFrame_AudioPlayingRequested();
-    if (requested != playing) {
-      if (requested) StartPlay();
+    uint32_t request_sequence = RemoteFrame_AudioRequestSequence();
+    if (request_sequence != audio_request_sequence) {
+      audio_request_sequence = request_sequence;
+      if (RemoteFrame_AudioPlayingRequested()) StartPlay();
       else EndPlay();
-      playing = requested;
     }
     Audio_Service();
   }

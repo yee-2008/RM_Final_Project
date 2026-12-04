@@ -20,6 +20,13 @@ float Robot_Vy;
 float Robot_AngleVel; 
 Wheel_DataTypedef Wheel_Data;
 
+int Wheel_GeometryValid(const Wheel_DataTypedef *geometry)
+{
+    return geometry->Wheelbase && geometry->Track && geometry->Radius &&
+           (geometry->Sign == 1 || geometry->Sign == -1) &&
+           !(geometry->Sign == 1 && geometry->Wheelbase == geometry->Track);
+}
+
 void Robot_To_Wheel(float Vx, float Vy, float AngleVel)
 {
     /* 几何参数：半轴距 a、半轮距 b、轮半径 R，统一为 float */
@@ -27,8 +34,7 @@ void Robot_To_Wheel(float Vx, float Vy, float AngleVel)
     float b = Wheel_Data.Track     / 2.0f;   // mm
     float R = (float)Wheel_Data.Radius;      // mm
 
-    if (!Wheel_Data.Radius || !Wheel_Data.Wheelbase || !Wheel_Data.Track ||
-        (Wheel_Data.Sign != 1 && Wheel_Data.Sign != -1)) {
+    if (!Wheel_GeometryValid(&Wheel_Data)) {
         FL_AngleVelDes = FR_AngleVelDes = RL_AngleVelDes = RR_AngleVelDes = 0;
         return;
     }
@@ -64,7 +70,11 @@ void Wheel_To_Robot(float FL_AngleVelFB, float FR_AngleVelFB, float RL_AngleVelF
     float R = (float)Wheel_Data.Radius;      // mm
     float s = (float)Wheel_Data.Sign;        // O型=+1，X型=-1
 
-    /* 旋转项分母：sa - b。O型且 a=b 时为0，退化，需防止除以0 */
+    if (!Wheel_GeometryValid(&Wheel_Data)) {
+        Robot_Vx = Robot_Vy = Robot_AngleVel = 0.0f;
+        return;
+    }
+    /* 已排除旋转退化的几何配置。 */
     float rot_den = s * a - b;
 
     /* 车体线速度，mm/s */
@@ -73,13 +83,6 @@ void Wheel_To_Robot(float FL_AngleVelFB, float FR_AngleVelFB, float RL_AngleVelF
     Robot_Vy = R * s * 0.25f * (FL_AngleVelFB - FR_AngleVelFB - RL_AngleVelFB + RR_AngleVelFB);
 
     /* 角速度：先算 rad/s，再转 deg/s */
-    if (rot_den > 1e-6f || rot_den < -1e-6f)
-	{
-        float w_rad = R * 0.25f / rot_den * (FL_AngleVelFB - FR_AngleVelFB + RL_AngleVelFB - RR_AngleVelFB);
-        Robot_AngleVel = w_rad * 180.0f / PI;   // deg/s
-    }
-	else{
-        /* 退化：旋转不可由轮速唯一确定 */
-        Robot_AngleVel = 0.0f;
-    }
+    float w_rad = R * 0.25f / rot_den * (FL_AngleVelFB - FR_AngleVelFB + RL_AngleVelFB - RR_AngleVelFB);
+    Robot_AngleVel = w_rad * 180.0f / PI;   // deg/s
 }

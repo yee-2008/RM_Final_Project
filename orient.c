@@ -97,7 +97,12 @@ void GetPosition(float receiver[]){
     receiver[0] = count_forward ? total_forward / count_forward : FAIL;
     receiver[1] = count_forward && count_backward
         ? receiver[0] - total_backward / count_backward : FAIL;
-    if (orient_state != END && !count_forward && !count_backward) {
+    /* A rear finish marker takes precedence when the front has just cleared it. */
+    if (orient_state == CROSSLINE && count_backward >= LIMIT && backward[0] && backward[7]) {
+        orient_state = END;
+        return;
+    }
+    if (orient_state != END && !count_forward) {
         orient_state = LOSE;
         return;
     }
@@ -120,10 +125,6 @@ void GetPosition(float receiver[]){
 
             break;
         case CROSSLINE:
-            if (count_backward>=LIMIT&&backward[0]!=0&&backward[7]!=0){
-                orient_state=END;
-                return;
-            }
             break;
 
 

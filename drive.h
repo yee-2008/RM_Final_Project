@@ -15,6 +15,7 @@ typedef struct {
     TIM_HandleTypeDef *encoder;
     int32_t counts_per_turn; /* Signed quadrature counts per wheel revolution. */
     float feedback_gain; /* Dimensionless proportional correction, 0 = open loop. */
+    uint32_t reversal_delay_ms; /* Calibrated zero-output delay; 0 locks open-loop reversal. */
 } DriveMotorConfig;
 
 /* Config order: front-left, front-right, rear-left, rear-right. */

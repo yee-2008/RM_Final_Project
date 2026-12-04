@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "fatfs.h"
 #include "i2s.h"
+#include "sd_diskio.h"
 #include <string.h>
 
 #define HALF_SAMPLES (AUDIO_BUFFER_SIZE / 2)
@@ -18,6 +19,7 @@ static uint8_t read_slot;
 static volatile uint8_t audio_ready;
 static uint8_t dma_started;
 static uint8_t dma_paused;
+static uint8_t file_open;
 
 static uint32_t ReadLE32(const uint8_t *p)
 {
@@ -44,44 +46,69 @@ static int ReadAudio(int16_t *buffer)
     return 1;
 }
 
-void AudioInit(void)
+static void reset_audio(void)
+{
+    if (dma_started) (void)HAL_I2S_DMAStop(&hi2s2);
+    dma_started = 0U;
+    dma_paused = 0U;
+    audio_ready = 0U;
+    if (file_open) {
+        (void)f_close(&file);
+        file_open = 0U;
+    }
+    slot_state[0] = SLOT_FREE;
+    slot_state[1] = SLOT_FREE;
+    write_slot = 0U;
+    read_slot = 0U;
+    memset(audio_buffer, 0, sizeof audio_buffer);
+    memset(queued, 0, sizeof queued);
+}
+
+static int load_audio(void)
 {
     uint8_t header[44];
     UINT count;
     DWORD data_size;
-    if (retSD != 0 || f_mount(&SDFatFS, SDPath, 1) != FR_OK ||
-        f_open(&file, "0:/a.wav", FA_READ) != FR_OK) return;
+    /* FatFs caches a successful disk_initialize, so force card detection on retry. */
+    if (retSD != 0 || (SD_Driver.disk_initialize(0) & STA_NOINIT) ||
+        f_mount(&SDFatFS, SDPath, 1) != FR_OK ||
+        f_open(&file, "0:/a.wav", FA_READ) != FR_OK) goto failed;
+    file_open = 1U;
     if (f_read(&file, header, sizeof header, &count) != FR_OK || count != sizeof header ||
         memcmp(header, "RIFF", 4) || memcmp(header + 8, "WAVEfmt ", 8) ||
         ReadLE32(header + 16) != 16 || header[20] != 1 || header[21] != 0 ||
         header[22] != 2 || header[23] != 0 || ReadLE32(header + 24) != 44100 ||
-        header[34] != 16 || header[35] != 0 || memcmp(header + 36, "data", 4)) {
-        f_close(&file);
-        return;
-    }
+        header[34] != 16 || header[35] != 0 || memcmp(header + 36, "data", 4)) goto failed;
     data_size = ReadLE32(header + 40);
-    if (data_size == 0 || data_size % 4 != 0 || data_size > f_size(&file) - 44) {
-        f_close(&file);
-        return;
-    }
+    DWORD file_size = f_size(&file);
+    if (file_size < 44 || data_size == 0 || data_size % 4 != 0 ||
+        data_size > file_size - 44) goto failed;
     audio_end = 44 + data_size;
     if (!ReadAudio(audio_buffer) ||
-        !ReadAudio(audio_buffer + HALF_SAMPLES)) {
-        f_close(&file);
-        return;
-    }
+        !ReadAudio(audio_buffer + HALF_SAMPLES)) goto failed;
     audio_ready = 1;
+    return 1;
+
+failed:
+    reset_audio();
+    return 0;
+}
+
+void AudioInit(void)
+{
+    reset_audio();
+    (void)load_audio();
 }
 
 /* Call only from the foreground, never from an interrupt. */
 void Audio_Service(void)
 {
+    if (!audio_ready) return;
     uint8_t slot = write_slot;
-    if (!audio_ready || slot_state[slot] != SLOT_FREE) return;
+    if (slot_state[slot] != SLOT_FREE) return;
     slot_state[slot] = SLOT_FILLING;
     if (!ReadAudio(queued[slot])) {
-        audio_ready = 0;
-        slot_state[slot] = SLOT_FREE;
+        reset_audio();
         return;
     }
     __DMB();
@@ -91,19 +118,23 @@ void Audio_Service(void)
 
 void StartPlay(void)
 {
-    if (!audio_ready) return;
+    if (!audio_ready && !load_audio()) return;
     if (!dma_started) {
         if (HAL_I2S_Transmit_DMA(&hi2s2, (uint16_t *)audio_buffer,
-                                 AUDIO_BUFFER_SIZE) == HAL_OK) dma_started = 1;
-    } else if (dma_paused && HAL_I2S_DMAResume(&hi2s2) == HAL_OK) {
-        dma_paused = 0;
+                                 AUDIO_BUFFER_SIZE) == HAL_OK) dma_started = 1U;
+        else reset_audio();
+    } else if (dma_paused) {
+        if (HAL_I2S_DMAResume(&hi2s2) == HAL_OK) dma_paused = 0U;
+        else reset_audio();
     }
 }
 
 void EndPlay(void)
 {
-    if (dma_started && !dma_paused && HAL_I2S_DMAPause(&hi2s2) == HAL_OK)
-        dma_paused = 1;
+    if (dma_started && !dma_paused) {
+        if (HAL_I2S_DMAPause(&hi2s2) == HAL_OK) dma_paused = 1U;
+        else reset_audio();
+    }
 }
 
 static void FillReleasedHalf(int16_t *buffer)

@@ -15,6 +15,7 @@ static const C1_BenchConfig chassis = {
     .max_rad_s = {0, 0, 0, 0},
     .counts_per_turn = {0, 0, 0, 0}, /* Signed CNT change per forward wheel turn. */
     .feedback_gain = 0.0f, /* Set positive after encoder calibration. */
+    .reversal_delay_ms = {0, 0, 0, 0}, /* 0 locks reversal without calibrated encoders. */
     .remote_timeout_ms = C1_REMOTE_TIMEOUT_MS
 };
 #endif
