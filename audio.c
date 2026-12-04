@@ -54,7 +54,7 @@ void AudioInit(void)
     if (f_read(&file, header, sizeof header, &count) != FR_OK || count != sizeof header ||
         memcmp(header, "RIFF", 4) || memcmp(header + 8, "WAVEfmt ", 8) ||
         ReadLE32(header + 16) != 16 || header[20] != 1 || header[21] != 0 ||
-        header[22] != 2 || header[23] != 0 || ReadLE32(header + 24) != 48000 ||
+        header[22] != 2 || header[23] != 0 || ReadLE32(header + 24) != 44100 ||
         header[34] != 16 || header[35] != 0 || memcmp(header + 36, "data", 4)) {
         f_close(&file);
         return;
