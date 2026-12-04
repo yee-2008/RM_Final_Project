@@ -11,7 +11,7 @@
 #if C1_ENABLE_DRIVE
 #include "c1_bench_glue.h"
 static const C1_BenchConfig chassis = {
-    .geometry = {.Wheelbase = 190, .Track = 0, .Radius = 0, .Sign = 0},
+    .geometry = {.Wheelbase = 190, .Track = 0, .Radius = 0, .Sign = 1}, /* O layout. */
     .max_rad_s = {0, 0, 0, 0},
     .counts_per_turn = {0, 0, 0, 0}, /* Signed CNT change per forward wheel turn. */
     .feedback_gain = 0.0f, /* Set positive after encoder calibration. */

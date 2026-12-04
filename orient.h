@@ -40,6 +40,21 @@ typedef enum OrientState {
 /*——— Variables —————————————————————————————————————————————————————————— */
 extern OrientState orient_state;
 
+typedef struct {
+    float kp;
+    float ki;
+    float kd;
+} OrientWatchPid;
+
+typedef struct {
+    float forward_mm_s;
+    float turn_deg_s;
+    OrientWatchPid lateral;
+    OrientWatchPid yaw;
+} OrientWatchTuning;
+
+extern volatile OrientWatchTuning c1_line_tune;
+
 
 
 

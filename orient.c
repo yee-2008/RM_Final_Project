@@ -3,20 +3,31 @@
 #include "orient.h"
 #include "pid.h"
 #include "wheel.h"
+#include <math.h>
 
 #define LIMIT 3     //状态转变的传感器触发数阈值
-static float forwardSpeed; /* m/s */
-static float turnSpeed;    /* deg/s */
 static PID autoPosition, autoDirection;
+static uint8_t orient_configured;
+volatile OrientWatchTuning c1_line_tune;
 
 void OrientConfigure(float forward_mm_s, float turn_deg_s,
                      float lateral_gain_mm_s, float yaw_gain_deg_s)
 {
-    forwardSpeed = forward_mm_s > 0 ? forward_mm_s / 1000.0f : 0;
-    turnSpeed = turn_deg_s > 0 ? turn_deg_s : 0;
-    PID_Init(&autoPosition, lateral_gain_mm_s / 1000.0f, 0, 0, 0,
-             forwardSpeed, 0, 0, 0, forwardSpeed);
-    PID_Init(&autoDirection, yaw_gain_deg_s, 0, 0, 0, turnSpeed, 0, 0, 0, turnSpeed);
+    c1_line_tune = (OrientWatchTuning){
+        forward_mm_s, turn_deg_s, {lateral_gain_mm_s, 0, 0}, {yaw_gain_deg_s, 0, 0}
+    };
+    autoPosition = (PID){0};
+    autoDirection = (PID){0};
+    orient_configured = 1U;
+}
+
+static void ApplyWatchPid(PID *pid, OrientWatchPid tuning, float scale, float limit_value)
+{
+    pid->Kp = isfinite(tuning.kp) ? tuning.kp * scale : 0.0f;
+    pid->Ki = isfinite(tuning.ki) ? tuning.ki * scale : 0.0f;
+    pid->Kd = isfinite(tuning.kd) ? tuning.kd * scale : 0.0f;
+    pid->max = pid->maxp = pid->maxi = pid->maxd = limit_value;
+    pid->maxErrorAll = pid->Ki != 0.0f ? limit_value / fabsf(pid->Ki) : 0.0f;
 }
 
 OrientState orient_state=STRAIGHT;
@@ -134,6 +145,16 @@ void autoControl(void){
     float VelocityY = 0;         //  m/s
     float AngelVelocity = 0;     //  deg/s
     float VelocityX = 0;                //  m/s
+    float forwardSpeed = 0.0f; /* m/s */
+    float turnSpeed = 0.0f;    /* deg/s */
+    if (orient_configured != 0U) {
+        float forward = c1_line_tune.forward_mm_s;
+        float turn = c1_line_tune.turn_deg_s;
+        if (isfinite(forward) && forward > 0.0f) forwardSpeed = forward / 1000.0f;
+        if (isfinite(turn) && turn > 0.0f) turnSpeed = turn;
+        ApplyWatchPid(&autoPosition, c1_line_tune.lateral, 0.001f, forwardSpeed);
+        ApplyWatchPid(&autoDirection, c1_line_tune.yaw, 1.0f, turnSpeed);
+    }
     float position[2];
     GetPosition(position);
     switch (orient_state)

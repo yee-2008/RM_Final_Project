@@ -67,5 +67,26 @@ int main(void)
     FL_AngleVelDes = 10;
     Motor_ApplyWheelTargets();
     assert(duty[0] == 500);
+    c1_wheel_kp[0] = 1.0f;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 500); /* Missing encoder calibration keeps open-loop output. */
+
+    config[1].counts_per_turn = 1000;
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = FR_AngleVelDes = 10;
+    timer[0].cnt += 40;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 500 && duty[1] == 500);
+    c1_wheel_kp[0] = 1.0f;
+    timer[0].cnt += 10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 685 && duty[1] == 500);
+    c1_wheel_kp[0] = 0.0f;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 500 && duty[1] == 500);
     return 0;
 }

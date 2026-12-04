@@ -5,6 +5,9 @@
 
 #define DRIVE_WHEEL_COUNT 4U
 
+/* Keil Watch gains, in front-left, front-right, rear-left, rear-right order. */
+extern volatile float c1_wheel_kp[DRIVE_WHEEL_COUNT];
+
 typedef struct {
     MotorDriver motor;
     /* Wheel angular speed in rad/s at 1000 permille duty. */
