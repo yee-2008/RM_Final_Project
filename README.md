@@ -7,7 +7,7 @@ The iHiter RM final project
 | --- | --- |
 | STM32F407VET6 固件 | [Keil 工程](firmware/cubemx/MDK-ARM/C1_F407.uvprojx) · [CubeMX 配置](firmware/cubemx/C1_F407.ioc) |
 | 接线、编码器与运动标定 | [板级说明](firmware/C1_Bench/README.md) · [参数与使能开关](firmware/cubemx/Core/Inc/c1_settings.h) |
-| C1 蓝牙遥控 6.0 | [下载 APK](android/downloads/c1-joystick-6.0.apk) · [使用说明](android/README.md) |
+| C1 蓝牙遥控 6.0 停止修正版 | [下载 APK](android/downloads/c1-joystick-6.0-stopfix.apk) · [使用说明](android/README.md) |
 | 默认关闭运动输出的联调固件 | [HEX](firmware/downloads/C1_F407-no-motion.hex) |
 
 ## STM32 主循环
@@ -33,9 +33,9 @@ The iHiter RM final project
 
 将 `actuators.c` 加到 Keil 工程，并把 `actuators.h` 所在目录加入头文件搜索路径。在 CubeMX 中配置好 GPIO 和定时器，完成 MX 初始化后再启动各通道。每个电机和舵机各建一份配置，电机按照 FL、FR、RL、RR 对应到实车轮位。
 
-- **电机**：L298N 的每路 EN 接一个定时器高有效 PWM 通道，IN1/IN2 接推挽输出 GPIO，初始均为低。若驱动板用 EN 跳帽将 EN 固定为高，接 PWM 前拔掉对应跳帽。按 FL、FR、RL、RR 填写四份 `DriveMotorConfig`，含每轮实测满占空比角速度 `max_rad_s`，用 `Motor_Init(config)` 统一启动，返回 HAL_OK 后才进入运行。用 `MotorDriver_SetDuty()` 给出 −1000 至 +1000 的有符号占空比，0 关闭 EN，使轮子滑行停止。初次调试架空逐轮点动，按实测调整各轮方向。正常控制通过 `Motor_ApplyWheelTargets()` 换向。它先关闭该轮 EN，再根据编码器静止采样或实测滑停时间放行反转；直接调用底层 `MotorDriver_SetDuty()` 时，调用方负责确认轮子已经停稳。
+- **电机**：L298N 的每路 EN 接一个定时器高有效 PWM 通道，IN1/IN2 接推挽输出 GPIO，初始均为低。若驱动板用 EN 跳帽将 EN 固定为高，接 PWM 前拔掉对应跳帽。在 `c1_settings.h` 填写四轮每转计数、轮速 PI 初值、占空比上限和滑停延时。初次调试架空逐轮点动，确认各轮方向。换向时 `Motor_ApplyWheelTargets()` 先关闭四路 EN，再检查需要反转的轮子的静止采样和滑停延时。底层 `MotorDriver_SetDuty()` 接受 −1000 至 +1000 的有符号占空比，0 关闭 EN，使轮子滑行停止。
 - **舵机**：每路使用独立的高有效 PWM 通道。定时器计数频率设为 1 MHz，ARR 设为 19999。按实测为每个关节填写 `min_us`、`max_us` 和安全的初始脉宽，其中最小值应小于最大值。调用 `ServoDriver_Start()` 并检查返回值，运行时用 `ServoDriver_SetPulse()` 设置微秒脉宽，输出会限制在该关节的范围内。电机和舵机 PWM 如需不同频率，应分配到不同定时器。
-- **主循环接入**：`drive.c` 的 `Motor_Stop()` 置零四轮输出和目标。`Motor_ApplyWheelTargets()` 按标定轮速换算占空比，启用编码器反馈时再按实测轮速修正，任一轮超限时四轮等比例缩放。遥控失联时由主循环调用停车接口。
+- **主循环接入**：`drive.c` 的 `Motor_Stop()` 清零四轮输出、目标和积分。`Motor_ApplyWheelTargets()` 根据目标轮速与编码器实测轮速的误差计算各轮占空比。遥控失联时由主循环调用停车接口。
 
 ## C1 机械臂手动遥控
 

@@ -10,12 +10,13 @@
 #if C1_ENABLE_DRIVE
 #include "c1_bench_glue.h"
 static const C1_BenchConfig chassis = {
-    .geometry = {.Wheelbase = 190, .Track = 0, .Radius = 0, .Sign = 1}, /* O layout. */
-    .max_rad_s = {0, 0, 0, 0}, /* 各轮满占空比时的实测角速度，rad/s。 */
-    .counts_per_turn = {0, 0, 0, 0}, /* 各轮向前转一圈时编码器计数的带符号变化量。 */
-    /* 【调参】遥控和循迹共用的轮速 Kp 初值。先标定编码器；0 表示开环，仅有 P 项。 */
-    .feedback_gain = 0.0f,
-    .reversal_delay_ms = {0, 0, 0, 0}, /* 0 locks reversal without calibrated encoders. */
+    .geometry = {.Wheelbase = 190, .Track = 202, .Radius = 40, .Sign = 1}, /* O layout. */
+    .counts_per_turn = {-1560, 1560, -1560, 1560}, /* 各轮向前转一圈时编码器计数的带符号变化量。 */
+    /* 【调参】轮速 PI 初值，先用 P 调方向和响应，Ki 为 0 时关闭积分。 */
+    .wheel_kp = 60.0f,
+    .wheel_ki = 0.0f,
+    .pwm_limit_permille = 300, /* 首次台架调试限制在 30% PWM。 */
+    .reversal_delay_ms = {0, 0, 0, 0}, /* 实测最慢滑停时间，0 禁止该轮反转。 */
     .remote_timeout_ms = C1_REMOTE_TIMEOUT_MS
 };
 #endif

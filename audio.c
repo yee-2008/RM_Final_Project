@@ -17,6 +17,7 @@ static volatile uint8_t slot_state[2];
 static uint8_t write_slot;
 static uint8_t read_slot;
 static volatile uint8_t audio_ready;
+static volatile uint8_t dma_fault;
 static uint8_t dma_started;
 static uint8_t dma_paused;
 static uint8_t file_open;
@@ -48,6 +49,7 @@ static int ReadAudio(int16_t *buffer)
 
 static void reset_audio(void)
 {
+    dma_fault = 0U;
     if (dma_started) (void)HAL_I2S_DMAStop(&hi2s2);
     dma_started = 0U;
     dma_paused = 0U;
@@ -104,6 +106,7 @@ void AudioInit(void)
 /* 主循环读 TF 卡并填队列，DMA 中断只从队列拷贝。 */
 void Audio_Service(void)
 {
+    if (dma_fault) reset_audio();
     if (!audio_ready) return;
     uint8_t slot = write_slot;
     if (slot_state[slot] != SLOT_FREE) return;
@@ -120,6 +123,7 @@ void Audio_Service(void)
 
 void StartPlay(void)
 {
+    if (dma_fault) reset_audio();
     if (!audio_ready && !load_audio()) return;
     if (!dma_started) {
         if (HAL_I2S_Transmit_DMA(&hi2s2, (uint16_t *)audio_buffer,
@@ -133,6 +137,7 @@ void StartPlay(void)
 
 void EndPlay(void)
 {
+    if (dma_fault) reset_audio();
     if (dma_started && !dma_paused) {
         if (HAL_I2S_DMAPause(&hi2s2) == HAL_OK) dma_paused = 1U;
         else reset_audio();
@@ -161,4 +166,10 @@ void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *hi2s)
 void HAL_I2S_TxCpltCallback(I2S_HandleTypeDef *hi2s)
 {
     if (hi2s->Instance == SPI2) FillReleasedHalf(audio_buffer + HALF_SAMPLES);
+}
+
+void HAL_I2S_ErrorCallback(I2S_HandleTypeDef *hi2s)
+{
+    /* File and DMA recovery belongs to the foreground. */
+    if (hi2s->Instance == SPI2) dma_fault = 1U;
 }

@@ -54,6 +54,27 @@ static volatile uint8_t control_ready;
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+void C1_ForceMotorOutputsOff(void)
+{
+  __disable_irq();
+  /* Kill PWM without HAL or SysTick, which may be unavailable in a fault. */
+  if (RCC->APB1ENR & RCC_APB1ENR_TIM5EN) {
+    TIM5->CCER &= ~(TIM_CCER_CC1E | TIM_CCER_CC3E | TIM_CCER_CC4E);
+    TIM5->CCR1 = TIM5->CCR3 = TIM5->CCR4 = 0U;
+  }
+  if (RCC->APB2ENR & RCC_APB2ENR_TIM9EN) {
+    TIM9->CCER &= ~TIM_CCER_CC1E;
+    TIM9->CCR1 = 0U;
+  }
+  /* Drive the L298N enable lines low even after disconnecting their timer AF. */
+  RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN | RCC_AHB1ENR_GPIOEEN;
+  (void)RCC->AHB1ENR;
+  GPIOA->BSRR = ((uint32_t)(GPIO_PIN_0 | GPIO_PIN_2 | GPIO_PIN_3)) << 16;
+  GPIOE->BSRR = ((uint32_t)GPIO_PIN_5) << 16;
+  GPIOA->MODER = (GPIOA->MODER & ~(3U | (3U << 4) | (3U << 6))) | (1U | (1U << 4) | (1U << 6));
+  GPIOE->MODER = (GPIOE->MODER & ~(3U << 10)) | (1U << 10);
+  __DSB();
+}
 
 /* USER CODE END 0 */
 
@@ -72,6 +93,7 @@ extern DMA_HandleTypeDef hdma_spi2_tx;
 void NMI_Handler(void)
 {
   /* USER CODE BEGIN NonMaskableInt_IRQn 0 */
+  C1_ForceMotorOutputsOff();
 
   /* USER CODE END NonMaskableInt_IRQn 0 */
   /* USER CODE BEGIN NonMaskableInt_IRQn 1 */
@@ -87,6 +109,7 @@ void NMI_Handler(void)
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
+  C1_ForceMotorOutputsOff();
 
   /* USER CODE END HardFault_IRQn 0 */
   while (1)
@@ -102,6 +125,7 @@ void HardFault_Handler(void)
 void MemManage_Handler(void)
 {
   /* USER CODE BEGIN MemoryManagement_IRQn 0 */
+  C1_ForceMotorOutputsOff();
 
   /* USER CODE END MemoryManagement_IRQn 0 */
   while (1)
@@ -117,6 +141,7 @@ void MemManage_Handler(void)
 void BusFault_Handler(void)
 {
   /* USER CODE BEGIN BusFault_IRQn 0 */
+  C1_ForceMotorOutputsOff();
 
   /* USER CODE END BusFault_IRQn 0 */
   while (1)
@@ -132,6 +157,7 @@ void BusFault_Handler(void)
 void UsageFault_Handler(void)
 {
   /* USER CODE BEGIN UsageFault_IRQn 0 */
+  C1_ForceMotorOutputsOff();
 
   /* USER CODE END UsageFault_IRQn 0 */
   while (1)

@@ -109,6 +109,27 @@ int main(void)
     Motor_ApplyWheelTargets();
     assert(duty[0] == -500);
 
+    /* A repeated STOP in the same tick must not hide encoder movement. */
+    Motor_Stop();
+    now += 10;
+    Motor_Stop();
+    now += 10;
+    Motor_Stop();
+    timer[0].cnt += 1;
+    Motor_Stop();
+    FL_AngleVelDes = 10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+    for (unsigned i = 0; i < 2; ++i) {
+        now += 10;
+        Motor_ApplyWheelTargets();
+        assert(duty[0] == 0);
+    }
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 500);
+
     /* Open-loop reversal waits the calibrated zero-output delay. */
     for (unsigned i = 0; i < 4; ++i) {
         config[i].encoder = NULL;
@@ -164,5 +185,110 @@ int main(void)
     now += 10;
     Motor_ApplyWheelTargets();
     assert(duty[0] >= 0);
+
+    /* Direct PI needs signed encoder counts and a PWM limit, not max_rad_s. */
+    for (unsigned i = 0; i < 4; ++i) {
+        config[i].max_rad_s = 0.0f;
+        config[i].feedback_gain = 50.0f;
+        config[i].integral_gain = 100.0f;
+        config[i].pwm_limit_permille = 120;
+    }
+    config[0].counts_per_turn = 0;
+    assert(Motor_Init(config) == HAL_ERROR);
+    config[0].counts_per_turn = -1000;
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = 2;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 102 && duty[1] == 0);
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 104);
+    timer[0].cnt -= 10;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0); /* Overspeed releases PWM without reversing. */
+
+    Motor_Stop();
+    FL_AngleVelDes = 20;
+    for (unsigned i = 0; i < 10; ++i) {
+        now += 10;
+        Motor_ApplyWheelTargets();
+        assert(duty[0] == 120);
+    }
+    FL_AngleVelDes = 1;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 51); /* No windup while capped. */
+    FL_AngleVelDes = -2;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+    for (unsigned i = 0; i < 10; ++i) {
+        FL_AngleVelDes = -2;
+        FR_AngleVelDes = 2;
+        now += 10;
+        Motor_ApplyWheelTargets();
+        assert(duty[0] == 0 && duty[1] == 0);
+    }
+
+    /* An encoder full of zero samples is insufficient on its own. */
+    config[0].reversal_delay_ms = 50;
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = 2;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    FL_AngleVelDes = -2;
+    for (unsigned i = 0; i < 5; ++i) {
+        FL_AngleVelDes = -2;
+        now += 10;
+        Motor_ApplyWheelTargets();
+        assert(duty[0] == 0);
+    }
+    FL_AngleVelDes = -2;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == -102);
+    now += 21;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0 && FL_AngleVelDes == 0);
+    FL_AngleVelDes = -2;
+    c1_wheel_ki[0] = 0;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == -100);
+
+    /* Small nonzero commands get a bounded ramp. A frozen encoder latches STOP. */
+    config[0].integral_gain = 0.0f;
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = 0.01f;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 1);
+    for (unsigned i = 0; i < 15; ++i) {
+        now += 10;
+        Motor_ApplyWheelTargets();
+    }
+    assert(duty[0] == 120);
+    for (unsigned i = 0; i < 15; ++i) {
+        now += 10;
+        Motor_ApplyWheelTargets();
+    }
+    for (unsigned i = 0; i < 4; ++i) assert(duty[i] == 0);
+    FL_AngleVelDes = 2;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    assert(duty[0] == 0);
+
+    assert(Motor_Init(config) == HAL_OK);
+    FL_AngleVelDes = 1;
+    now += 10;
+    Motor_ApplyWheelTargets();
+    for (unsigned i = 0; i < 35; ++i) {
+        --timer[0].cnt;
+        now += 10;
+        Motor_ApplyWheelTargets();
+        assert(duty[0] == 18);
+    }
     return 0;
 }

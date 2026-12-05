@@ -3,8 +3,8 @@
 `c1_bench_glue.c` connects the shared application template to the CubeMX
 handles and motor direction macros. It does not initialize peripherals and is
 not called automatically. The normal startup remains stopped until a caller
-explicitly supplies measured geometry, four calibrated full-duty wheel speeds,
-and a nonzero remote timeout to `C1_Bench_Init()`.
+explicitly supplies measured geometry, four signed encoder counts per wheel
+turn, and a nonzero remote timeout to `C1_Bench_Init()`.
 
 Call order in the CubeMX `main()` is:
 
@@ -19,8 +19,8 @@ Call order in the CubeMX `main()` is:
 `C1_BenchConfig.geometry` must contain nonzero wheelbase, track, and radius in
 millimetres, with `Sign` set to `+1` or `-1`. For `Sign = +1`, equal
 wheelbase and track make the yaw term zero and initialization fails. If the
-measurements match, verify the physical roller orientation before enabling drive. `max_rad_s[4]` is the measured
-wheel angular speed at 1000 permille duty, in FL, FR, RL, RR order. Direction
+measurements match, verify the physical roller orientation before enabling drive.
+Wheel order is FL, FR, RL, RR. Direction
 polarity is set by each wheel's IN1/IN2 wiring and must be checked with the
 chassis raised before floor operation.
 
@@ -48,9 +48,11 @@ MC520P30 标称堵转 3 A，高于 L298 每桥 2 A 的直流绝对最大额定�
 | 电机 PWM | TIM9 | 0 | 8399 | 20 kHz |
 | 舵机 | TIM10、TIM11 | 167 | 19999 | 1 µs 计数，50 Hz |
 | 舵机 | TIM12 | 83 | 19999 | 1 µs 计数，50 Hz |
-四个编码器定时器在启动时开始正交计数。在 Keil 中观察四路 CNT，逐轮沿正驱动方向转动输出轮一圈，将有符号的计数变化按 FL、FR、RL、RR 填入 `counts_per_turn`（包含四倍频和减速比）。`feedback_gain` 为零时使用原开环驱动。设为正数后，每个控制周期按实际时间计算轮速，在原占空比上叠加比例修正。单次采样的计数变化须小于定时器量程的一半；启用轮速反馈时，超过 20 ms 的控制间隔会停车并重新采样。
+四个编码器定时器在启动时开始正交计数。在 Keil 中观察四路 CNT，逐轮沿正驱动方向转动输出轮一圈，将有符号的计数变化按 FL、FR、RL、RR 填入 `counts_per_turn`（包含四倍频和减速比）。C1 按实测轮速误差运行 PI，直接输出 PWM。初值和 `pwm_limit_permille` 在 `c1_settings.h`，运行中可在 Keil Watch 修改 `c1_wheel_kp` 和 `c1_wheel_ki`。`Ki = 0` 时只用 P。单次采样的计数变化须小于定时器量程的一半，控制间隔超过 20 ms 会停车并重新采样。
 
-换向按各轮实际占空比的符号判断，反馈修正导致的反向输出也经过保护。有可用编码器时，先关 EN，连续三次有效采样均无计数变化才允许反转。应在台架确认编码器在最低转速下也能反映运动。缺少该轮编码器标定时，反转需要填写实测的 `reversal_delay_ms`；保留 0 时该轮保持零输出，仍可恢复原方向。滑停时间按预期负载和最高运行速度测量。
+起步时 PWM 可在 150 ms 内逐渐提高到 `pwm_limit_permille`，收到编码器计数变化后回到 PI 控制。连续驱动 300 ms 没有计数变化时，四轮一起停车并锁定，检查编码器和电机后重新上电。调低目标轮速会立即撤销起步补偿。
+
+换向时先关四路 EN，再同时检查需要反转的轮子是否有三次静止采样且已经过 `reversal_delay_ms`。按四轮顺序填写预期负载和最高测试速度下的实测滑停时间。任一路填 `0` 时，要求该轮反转的整车指令会保持停车，仍可恢复原方向。故障处理入口会关闭定时器 PWM 并拉低四路 EN。
 
 ## 舵机、循迹、蓝牙和音频
 
@@ -67,9 +69,9 @@ MC520P30 标称堵转 3 A，高于 L298 每桥 2 A 的直流绝对最大额定�
 | I²S2 功放 | BCLK 接 PB13（J2-47），WS 接 PB12（J2-46），DIN 接 PC3（J2-20）。三线输出，MCLK 禁用。 |
 
 舵机脉宽、底盘速度和几何参数在实车标定后填入
-`firmware/cubemx/Core/Inc/c1_settings.h`，再启用对应子系统。当前只登记了轴距 190 mm 和轮型符号。轮距、轮半径、四轮满占空比角速度、每轮每转计数和各关节安全脉宽仍待测量。舵机还需逐关节确认初始位置与点动步长；循迹速度和增益需在确认黑线电平及纠偏方向后标定。发布 HEX 保持三个运动使能为 0。
+`firmware/cubemx/Core/Inc/c1_settings.h`，再启用对应子系统。轴距、轮距、轮半径和四轮每转计数按实车核对。舵机需逐关节确认安全脉宽、初始位置和点动步长。循迹速度和增益需在确认黑线电平及纠偏方向后标定。发布 HEX 保持三个运动使能为 0。
 
 FatFs 在尝试挂载时初始化卡并切换到 SDIO 4 位模式。PE6 是唯一的 SD_DETECT，配置为低电平有效的 GPIO 输入并启用内部下拉。板载卡座没有独立卡检测信号时，将 PE6 接到 GND 固定为低电平，固件始终尝试挂载，由挂载结果确认卡是否可读。
 I²S2 配置为 44.1 kHz、16 位主机发送，CubeMX 显示实际采样频率约 44.108 kHz。发送 DMA 为 DMA1 Stream4 Channel0 环形模式。
 SD 块读写和随后等待卡就绪使用 1000 ms 超时。重新生成 CubeMX 的 FatFs 驱动后，可用 `python tests/run_sd_write.py` 核对写入超时路径。
-将 44.1 kHz、16 位、立体声 PCM WAV（标准 44 字节头）命名为 `a.wav`，放在 FAT 格式卡的根目录，上电前插卡。操作手在 C1 平板点击播放（`P`）或暂停（`Q`）；播放时循环读取音频，串口和 10 ms 控制周期独立于前台读卡。读卡出错后停止播放；恢复卡或文件后再点一次播放，会重新打开文件并从头播放。正常暂停后继续播放会保留进度。
+将 44.1 kHz、16 位、立体声 PCM WAV（标准 44 字节头）命名为 `a.wav`，放在 FAT 格式卡的根目录，上电前插卡。操作手在 C1 平板点击播放（`P`）或暂停（`Q`）。播放时循环读取音频，串口和 10 ms 控制周期独立于前台读卡。读卡或 I²S DMA 出错后停止播放，再点一次播放会重新打开文件并从头播放。正常暂停后继续播放会保留进度。

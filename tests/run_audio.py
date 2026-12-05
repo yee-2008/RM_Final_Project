@@ -34,6 +34,7 @@ HAL_StatusTypeDef HAL_I2S_Transmit_DMA(I2S_HandleTypeDef *, uint16_t *, uint16_t
 HAL_StatusTypeDef HAL_I2S_DMAPause(I2S_HandleTypeDef *);
 HAL_StatusTypeDef HAL_I2S_DMAResume(I2S_HandleTypeDef *);
 HAL_StatusTypeDef HAL_I2S_DMAStop(I2S_HandleTypeDef *);
+void HAL_I2S_ErrorCallback(I2S_HandleTypeDef *);
 """)
     (path / "sd_diskio.h").write_text("""
 #ifndef MOCK_SD_DISKIO_H

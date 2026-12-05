@@ -98,5 +98,14 @@ int main(void) {
     StartPlay();
     assert(resume_count == 2 && start_count == 2);
 
+    HAL_I2S_ErrorCallback(&hi2s2);
+    Audio_Service();
+    assert(stop_count == 2 && close_count == 2);
+    send_audio_play();
+    assert(start_count == 3);
+    HAL_I2S_ErrorCallback(&hi2s2);
+    send_audio_play();
+    assert(stop_count == 3 && start_count == 4);
+
     return 0;
 }

@@ -6,12 +6,11 @@
 
 typedef struct {
     Wheel_DataTypedef geometry;
-    /* Full-duty calibrated wheel speed in rad/s, order FL, FR, RL, RR. */
-    float max_rad_s[DRIVE_WHEEL_COUNT];
     uint32_t remote_timeout_ms;
     int32_t counts_per_turn[DRIVE_WHEEL_COUNT];
-    float feedback_gain;
-    /* Calibrated zero-output delay for wheels without a usable encoder. */
+    float wheel_kp;
+    float wheel_ki;
+    uint16_t pwm_limit_permille;
     uint32_t reversal_delay_ms[DRIVE_WHEEL_COUNT];
 } C1_BenchConfig;
 
