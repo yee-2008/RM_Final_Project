@@ -7,8 +7,7 @@ The iHiter RM final project
 | --- | --- |
 | STM32F407VET6 固件 | [Keil 工程](firmware/cubemx/MDK-ARM/C1_F407.uvprojx) · [CubeMX 配置](firmware/cubemx/C1_F407.ioc) |
 | 接线、编码器与运动标定 | [板级说明](firmware/C1_Bench/README.md) · [参数与使能开关](firmware/cubemx/Core/Inc/c1_settings.h) |
-| C1 平板遥控台 | [源码与使用说明](android/README.md) · [APK](android/downloads/c1-tablet-debug.apk) |
-| RM 小车控制 1.0（独立安装包） | [RMController-1.0.apk](RMController-1.0.apk)；与本固件的通信兼容性待实测 |
+| C1 蓝牙遥控 6.0 | [下载 APK](android/downloads/c1-joystick-6.0.apk) · [使用说明](android/README.md) |
 | 默认关闭运动输出的联调固件 | [HEX](firmware/downloads/C1_F407-no-motion.hex) |
 
 ## STM32 主循环
@@ -25,7 +24,7 @@ The iHiter RM final project
 - `Motor_Stop()` 停止底盘并清除旧轮速目标。
 - `Motor_ApplyWheelTargets()` 将四轮角速度目标交给电机控制。
 - 手动和循迹共用 `wheel.h` 中的 `Robot_To_Wheel()`。先按实车填写 `Wheel_Data` 的轴距、轮距、轮半径（mm）和装轮符号（±1）。
-- 蓝牙接收层在 USART1 中断中将完整解码的命令交给 `Remote_Submit(&cmd, received_ms)`。接收时间与主循环均使用 `HAL_GetTick()`。遥控端须周期性更新有效指令，松手发送 STOP，重连时清理排队的旧指令。超时参数应大于正常发送间隔并经断联实测。
+- 蓝牙接收层在 USART1 中断中将完整解码的命令交给 `Remote_Submit(&cmd, received_ms)`。接收时间与主循环均使用 `HAL_GetTick()`。遥控 6.0 约每 50 ms 更新指令，松开摇杆时将平移量归零，点「停止」发送 `S`。超时参数应大于正常发送间隔并经断联实测。
 - 启用循迹前调用 `OrientConfigure(forward_mm_s, turn_deg_s, lateral_gain_mm_s, yaw_gain_deg_s)`。前两项是前进速度和转弯速度，后两项是每单位传感器偏差对应的横向和角速度比例增益。默认输出为零，增益符号、速度和黑线电平应在台架确认。前排全部失线时，即使后排仍有普通循迹信号，也会在当次控制周期停车并锁存 `LOSE`。已进入终点线且后排同时确认终点时锁存 `END`。两种状态都要先退出 AUTO 再重新启动。
 
 ## L298N 电机与 PWM 舵机驱动
