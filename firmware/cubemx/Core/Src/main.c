@@ -113,11 +113,6 @@ int main(void)
   MX_I2S2_Init();
   MX_FATFS_Init();
   /* USER CODE BEGIN 2 */
-  /* 编码器按左前、右前、左后、右后启动，再开放控制中断。 */
-  TIM_HandleTypeDef *const encoders[] = {&htim2, &htim3, &htim4, &htim1};
-  for (unsigned i = 0; i < sizeof encoders / sizeof encoders[0]; ++i) {
-    if (HAL_TIM_Encoder_Start(encoders[i], TIM_CHANNEL_ALL) != HAL_OK) Error_Handler();
-  }
 #if C1_ENABLE_DRIVE
   if (C1_Bench_Init(&chassis) != HAL_OK) Error_Handler();
 #else

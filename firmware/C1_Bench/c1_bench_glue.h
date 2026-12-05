@@ -7,11 +7,9 @@
 typedef struct {
     Wheel_DataTypedef geometry;
     uint32_t remote_timeout_ms;
-    int32_t counts_per_turn[DRIVE_WHEEL_COUNT];
-    float wheel_kp;
-    float wheel_ki;
+    uint16_t full_command_mm_s;
     uint16_t pwm_limit_permille;
-    uint32_t reversal_delay_ms[DRIVE_WHEEL_COUNT];
+    uint32_t reversal_delay_ms;
 } C1_BenchConfig;
 
 /* Call only after CubeMX GPIO, TIM5, and USART1 initialization. */

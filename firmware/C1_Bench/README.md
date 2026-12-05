@@ -1,10 +1,6 @@
 # C1 chassis bench glue
 
-`c1_bench_glue.c` connects the shared application template to the CubeMX
-handles and motor direction macros. It does not initialize peripherals and is
-not called automatically. The normal startup remains stopped until a caller
-explicitly supplies measured geometry, four signed encoder counts per wheel
-turn, and a nonzero remote timeout to `C1_Bench_Init()`.
+`c1_bench_glue.c` 把四路 PWM 和方向 GPIO 接入底盘控制。Keil 工程默认启用蓝牙手动底盘，上电后等待有效遥控命令。
 
 Call order in the CubeMX `main()` is:
 
@@ -12,7 +8,7 @@ Call order in the CubeMX `main()` is:
 2. Initialize the configured peripherals. The motor glue needs
    `MX_GPIO_Init()`, `MX_TIM5_Init()`, `MX_TIM9_Init()`, and
    `MX_USART1_UART_Init()`.
-3. Call `C1_Bench_Init(&config)` only for an explicitly enabled bench build.
+3. With `C1_ENABLE_DRIVE=1`, call `C1_Bench_Init(&chassis)`.
 4. Enable the USART1 receive interrupt and SysTick control loop. The foreground
    reads the SD card while the interrupts continue to service the remote and motors.
 
@@ -48,11 +44,10 @@ MC520P30 标称堵转 3 A，高于 L298 每桥 2 A 的直流绝对最大额定�
 | 电机 PWM | TIM9 | 0 | 8399 | 20 kHz |
 | 舵机 | TIM10、TIM11 | 167 | 19999 | 1 µs 计数，50 Hz |
 | 舵机 | TIM12 | 83 | 19999 | 1 µs 计数，50 Hz |
-四个编码器定时器在启动时开始正交计数。在 Keil 中观察四路 CNT，逐轮沿正驱动方向转动输出轮一圈，将有符号的计数变化按 FL、FR、RL、RR 填入 `counts_per_turn`（包含四倍频和减速比）。C1 按实测轮速误差运行 PI，直接输出 PWM。初值和 `pwm_limit_permille` 在 `c1_settings.h`，运行中可在 Keil Watch 修改 `c1_wheel_kp` 和 `c1_wheel_ki`。`Ki = 0` 时只用 P。单次采样的计数变化须小于定时器量程的一半，控制间隔超过 20 ms 会停车并重新采样。
 
-起步时 PWM 可在 150 ms 内逐渐提高到 `pwm_limit_permille`，收到编码器计数变化后回到 PI 控制。连续驱动 300 ms 没有计数变化时，四轮一起停车并锁定，检查编码器和电机后重新上电。调低目标轮速会立即撤销起步补偿。
+手动驾驶使用开环 PWM。`full_command_mm_s=100` 对应遥控 6.0 的单轴满杆，`pwm_limit_permille=300` 表示 30% PWM。斜向指令超出上限时四轮同时缩放，保持运动方向。编码器接线继续保留，手动固件无需编码器反馈。
 
-换向时先关四路 EN，再同时检查需要反转的轮子是否有三次静止采样且已经过 `reversal_delay_ms`。按四轮顺序填写预期负载和最高测试速度下的实测滑停时间。任一路填 `0` 时，要求该轮反转的整车指令会保持停车，仍可恢复原方向。故障处理入口会关闭定时器 PWM 并拉低四路 EN。
+换向前四轮 PWM 全部归零，等待 `reversal_delay_ms` 后才允许反转。500 ms 是台架初值，按预期负载和速度下的实测最长滑停时间调整。遥控失联 250 ms 会停车，故障处理入口会关闭 PWM 并拉低四路 EN。
 
 ## 舵机、循迹、蓝牙和音频
 
@@ -69,7 +64,7 @@ MC520P30 标称堵转 3 A，高于 L298 每桥 2 A 的直流绝对最大额定�
 | I²S2 功放 | BCLK 接 PB13（J2-47），WS 接 PB12（J2-46），DIN 接 PC3（J2-20）。三线输出，MCLK 禁用。 |
 
 舵机脉宽、底盘速度和几何参数在实车标定后填入
-`firmware/cubemx/Core/Inc/c1_settings.h`，再启用对应子系统。轴距、轮距、轮半径和四轮每转计数按实车核对。舵机需逐关节确认安全脉宽、初始位置和点动步长。循迹速度和增益需在确认黑线电平及纠偏方向后标定。发布 HEX 保持三个运动使能为 0。
+`firmware/cubemx/Core/Inc/c1_settings.h`。舵机需逐关节确认安全脉宽、初始位置和点动步长。循迹速度和增益需在确认黑线电平及纠偏方向后标定。手动驾驶固件只打开底盘使能，联调版 `no-motion.hex` 关闭全部运动使能。
 
 FatFs 在尝试挂载时初始化卡并切换到 SDIO 4 位模式。PE6 是唯一的 SD_DETECT，配置为低电平有效的 GPIO 输入并启用内部下拉。板载卡座没有独立卡检测信号时，将 PE6 接到 GND 固定为低电平，固件始终尝试挂载，由挂载结果确认卡是否可读。
 I²S2 配置为 44.1 kHz、16 位主机发送，CubeMX 显示实际采样频率约 44.108 kHz。发送 DMA 为 DMA1 Stream4 Channel0 环形模式。

@@ -23,6 +23,7 @@ HAL_StatusTypeDef HAL_TIM_PWM_Stop(TIM_HandleTypeDef *timer, uint32_t channel);
 #endif
 """)
     (path / "main.h").write_text('#include "stm32f4xx_hal.h"\n')
+    (path / "c1_settings.h").write_text("#define C1_ENABLE_ARM 1\n#define C1_ENABLE_LINE 1\n")
     exe = path / "arm_test.exe"
     subprocess.run(["gcc", "-std=c99", "-Wall", "-Wextra", "-Werror",
                     "-I.", "-I" + temp, "arm.c", "remote.c", "remote_frame.c",

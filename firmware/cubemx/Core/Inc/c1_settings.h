@@ -2,7 +2,7 @@
 #define C1_SETTINGS_H
 
 /* 启用前填好对应的实车标定值。四轮顺序为左前、右前、左后、右后。 */
-#define C1_ENABLE_DRIVE 0
+#define C1_ENABLE_DRIVE 1
 #define C1_ENABLE_ARM   0
 #define C1_ENABLE_LINE  0
 #define C1_REMOTE_TIMEOUT_MS 250U  /* Tablet repeats frames every 50 ms. */
@@ -11,12 +11,9 @@
 #include "c1_bench_glue.h"
 static const C1_BenchConfig chassis = {
     .geometry = {.Wheelbase = 190, .Track = 202, .Radius = 40, .Sign = 1}, /* O layout. */
-    .counts_per_turn = {-1560, 1560, -1560, 1560}, /* 各轮向前转一圈时编码器计数的带符号变化量。 */
-    /* 【调参】轮速 PI 初值，先用 P 调方向和响应，Ki 为 0 时关闭积分。 */
-    .wheel_kp = 60.0f,
-    .wheel_ki = 0.0f,
-    .pwm_limit_permille = 300, /* 首次台架调试限制在 30% PWM。 */
-    .reversal_delay_ms = {0, 0, 0, 0}, /* 实测最慢滑停时间，0 禁止该轮反转。 */
+    .full_command_mm_s = 100, /* APK 单轴满杆指令。 */
+    .pwm_limit_permille = 300, /* 满杆输出上限 30%。 */
+    .reversal_delay_ms = 500, /* 台架初值，按实车最长滑停时间调整。 */
     .remote_timeout_ms = C1_REMOTE_TIMEOUT_MS
 };
 #endif
