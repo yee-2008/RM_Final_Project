@@ -37,6 +37,19 @@ typedef struct {
   GPIO_TypeDef *in2Port;
   uint16_t in2Pin;
 } Motor;
+
+typedef struct {
+  float kp;
+  float ki;
+  float kd;
+} WheelPidGains;
+
+typedef enum {
+  PID_STRAIGHT,
+  PID_STRAFE,
+  PID_DIAGONAL,
+  PID_TURN
+} WheelPidMode;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -46,11 +59,11 @@ typedef struct {
 #define REMOTE_TIMEOUT_MS 250U /* 失联阈值。 */
 #define REVERSAL_DELAY_MS 500U /* 换向滑停等待。 */
 #define CONTROL_PERIOD_MS 10U /* 更新电机输出的间隔。 */
-/* 【松手刹车】沿用 06 工程 100% / 200 ms 设置，实车确认制动峰值电流。 */
+/* 【松手刹车】沿用本工程的 100% / 200 ms 设置，实车确认制动峰值电流。 */
 #define BRAKE_DUTY_PERMILLE 1000U
 #define BRAKE_DURATION_MS 200U
-/* 【转向调参】右摇杆满量程时的单轮线速度目标，单位 mm/s。 */
-#define TURN_WHEEL_MAX_MM_S 65.0f
+/* 【转向调参】右杆满量程时的单轮目标。100 mm/s 对应 100% 前馈。 */
+#define TURN_WHEEL_MAX_MM_S 100.0f
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -73,6 +86,7 @@ static int8_t outputDirection[4];
 static int8_t lastDirection[4];
 static uint32_t offSince[4];
 static float wheelTarget[4];
+static WheelPidMode pidMode;
 static uint32_t lastCommandMs;
 static uint8_t commandActive;
 static char frame[32];
@@ -83,10 +97,33 @@ static uint32_t lastControlMs;
 static uint32_t brakeStartedMs;
 static uint8_t brakeActive;
 
-/* 【轮速调参】Kp 可在 Watch 按 FL/FR/RL/RR 分别调整。反馈单位 rad/s。 */
+/* 【直行 PID】Kp 分轮，Ki/Kd 共用。反馈单位 rad/s。 */
 volatile float C1_WheelKp[4] = {60.0f, 60.0f, 60.0f, 60.0f};
 volatile float C1_WheelKi = 0.0f;
 volatile float C1_WheelKd = 0.0f;
+
+/* 【分模式 PID】行顺序左前、右前、左后、右后；每行 {Kp, Ki, Kd}。 */
+volatile WheelPidGains C1_StrafePid[4] = {
+  {60.0f, 0.0f, 0.0f}, /* 左前 */
+  {60.0f, 0.0f, 0.0f}, /* 右前 */
+  {60.0f, 0.0f, 0.0f}, /* 左后 */
+  {60.0f, 0.0f, 0.0f}  /* 右后 */
+};
+
+volatile WheelPidGains C1_DiagonalPid[4] = {
+  {60.0f, 0.0f, 0.0f}, /* 左前 */
+  {60.0f, 0.0f, 0.0f}, /* 右前 */
+  {60.0f, 0.0f, 0.0f}, /* 左后 */
+  {60.0f, 0.0f, 0.0f}  /* 右后 */
+};
+
+volatile WheelPidGains C1_TurnPid[4] = {
+  {60.0f, 0.0f, 0.0f}, /* 左前 */
+  {60.0f, 0.0f, 0.0f}, /* 右前 */
+  {60.0f, 0.0f, 0.0f}, /* 左后 */
+  {60.0f, 0.0f, 0.0f}  /* 右后 */
+};
+
 volatile float C1_WheelSpeed[4];
 
 /* 朝车头方向转一整圈的编码器带符号计数，台架实测后修改。 */
@@ -215,6 +252,15 @@ static void ReadCommand(uint32_t now)
     return;
   }
 
+  /* 混合指令按左杆的平移模式选增益；原地转向只用转向组。 */
+  WheelPidMode nextMode = PID_STRAIGHT;
+  if (vy != 0) nextMode = vx == 0 ? PID_STRAFE : PID_DIAGONAL;
+  else if (vx == 0 && rotation != 0) nextMode = PID_TURN;
+  if (pidMode != nextMode) {
+    pidMode = nextMode;
+    for (uint32_t i = 0; i < 4; ++i) integralDuty[i] = 0;
+  }
+
   /* O 型轮序 FL/FR/RL/RR。J 将转向杆量映射为单轮线速度目标。 */
   float turn = dualStick ? -TURN_WHEEL_MAX_MM_S * (rotation / 100.0f)
                          : -6.0f * rotation * (3.14159265f / 180.0f);
@@ -275,6 +321,16 @@ static void SampleEncoders(float dt)
   }
 }
 
+static WheelPidGains ReadWheelGains(uint32_t i)
+{
+  switch (pidMode) {
+  case PID_STRAFE: return C1_StrafePid[i];
+  case PID_DIAGONAL: return C1_DiagonalPid[i];
+  case PID_TURN: return C1_TurnPid[i];
+  default: return (WheelPidGains){C1_WheelKp[i], C1_WheelKi, C1_WheelKd};
+  }
+}
+
 /* 占空比由开环前馈和闭环修正相加，输出限定在目标方向的 0–100%。 */
 static float WheelDuty(uint32_t i, float dt)
 {
@@ -286,12 +342,13 @@ static float WheelDuty(uint32_t i, float dt)
 
   float minimum = target > 0 ? 0 : -PWM_LIMIT;
   float maximum = target > 0 ? PWM_LIMIT : 0;
+  WheelPidGains gains = ReadWheelGains(i);
   float error = target - C1_WheelSpeed[i];
-  float proportional = C1_WheelKp[i] * error;
+  float proportional = gains.kp * error;
   /* D 项使用实测轮速的变化率，避免目标突变直接冲击 D 项。 */
-  float derivative = -C1_WheelKd * acceleration[i];
-  float increment = C1_WheelKi * error * dt;
-  if (C1_WheelKi == 0) integralDuty[i] = 0;
+  float derivative = -gains.kd * acceleration[i];
+  float increment = gains.ki * error * dt;
+  if (gains.ki == 0) integralDuty[i] = 0;
 
   float base = wheelTarget[i] * (PWM_LIMIT / 100.0f) + proportional + derivative;
   float next = base + integralDuty[i] + increment;
