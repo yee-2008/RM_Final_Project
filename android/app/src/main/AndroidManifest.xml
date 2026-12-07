@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-feature android:name="android.hardware.bluetooth" android:required="true"/>
-    <application android:label="C1 遥控台" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+    <application android:label="C1 双摇杆" android:icon="@drawable/ic_c1_dual" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
         <activity android:name=".MainActivity" android:screenOrientation="landscape" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

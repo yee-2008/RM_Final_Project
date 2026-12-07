@@ -1,3 +1,12 @@
+## C1 双摇杆 7.0
+
+[下载双摇杆 APK](downloads/c1-dual-stick-7.0.apk)，搭配[第 07 个 Keil 工程](../firmware/dual-stick/操作步骤.md)和[固件 HEX](../firmware/downloads/C1_F407-dual-stick.hex)。新包名为 `cn.hit.c1.twinstick`，可与 6.0 同时安装。手机先在系统蓝牙里配对 HC-05，再在 App 内选「连接设备」。
+
+- 固定横屏。左杆限位到八个方向，保留力度。右杆只采左右，左杆回中时可原地转向。
+- 两杆可同时操作。松开一杆清掉该杆的分量，两杆回中或点击「停止」发送 `S\n`。固件按第 06 个工程的 100%／200 ms 参数主动制动。
+- 底盘串口帧为 `J,vx,vy,turn\n`。vx、vy 的范围为 −100 至 +100 mm/s，正方向是前、左。turn 为 −100 到 +100 的转杆百分比，正方向为左转。第 07 个工程继续兼容旧版 `M` 和 `S`。
+- 安卓源码使用下面的 Gradle 构建命令，生成双摇杆版。机械臂、循迹及音频按钮供相应固件使用。
+
 ## C1 蓝牙遥控 6.0 停止修正版
 
 [下载停止修正版](downloads/c1-joystick-6.0-stopfix.apk)。它使用新的签名，已安装原版 6.0 时，先卸载原版再安装。包名为 `cn.hit.c1.joystick`，需 Android 8.0 或以上并支持经典蓝牙串口（SPP）。在系统蓝牙设置中配对车载模块，然后在 App 里点「连接设备」选中它。Android 12 及以上首次连接时允许「附近的设备」。
@@ -10,6 +19,6 @@
 
 ### 仓库内的安卓开发工程
 
-本目录还保留了包名为 `cn.hit.c1` 的安卓开发工程。使用 Android SDK 35 和 JDK 17 或兼容版本执行 `gradlew.bat assembleDebug`，可在 `app/build/outputs/apk/debug/app-debug.apk` 获得该开发工程的构建产物。
+本目录还保留了安卓开发工程。使用 Android SDK 35 和 JDK 17 或兼容版本执行 `gradlew.bat assembleDebug`，可在 `app/build/outputs/apk/debug/app-debug.apk` 获得该开发工程的构建产物。
 
 6.0 停止修正版使用 [原始安装包](downloads/c1-joystick-6.0.apk) 的 `classes.dex`。用 Android SDK 命令行工具提供的 dexlib2 3.0.9 构建并运行 [停止补丁](patches/ResetJoystickPointer.java)，将生成的 DEX 写回安装包，再用 `zipalign` 对齐并使用 `apksigner` 签名。

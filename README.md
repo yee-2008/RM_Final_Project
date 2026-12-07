@@ -7,6 +7,7 @@ The iHiter RM final project
 | --- | --- |
 | STM32F407VET6 固件 | [Keil 工程](firmware/cubemx/MDK-ARM/C1_F407.uvprojx) · [CubeMX 配置](firmware/cubemx/C1_F407.ioc) |
 | 接线、编码器与运动标定 | [板级说明](firmware/C1_Bench/README.md) · [参数与使能开关](firmware/cubemx/Core/Inc/c1_settings.h) |
+| C1 双摇杆 7.0 与第 07 个固件 | [APK](android/downloads/c1-dual-stick-7.0.apk) · [HEX](firmware/downloads/C1_F407-dual-stick.hex) · [Keil 工程](firmware/dual-stick/MDK-ARM/07_Bluetooth_Dual_Stick.uvprojx) · [操作步骤](firmware/dual-stick/操作步骤.md) |
 | C1 蓝牙遥控 6.0 停止修正版 | [下载 APK](android/downloads/c1-joystick-6.0-stopfix.apk) · [使用说明](android/README.md) |
 | 蓝牙手动驾驶固件 | [HEX](firmware/downloads/C1_F407-bluetooth-drive.hex) |
 | 默认关闭运动输出的联调固件 | [HEX](firmware/downloads/C1_F407-no-motion.hex) |

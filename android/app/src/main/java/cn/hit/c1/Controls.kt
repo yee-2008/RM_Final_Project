@@ -2,6 +2,7 @@ package cn.hit.c1
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,125 +14,195 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.hypot
-import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-private val Ink = Color(0xFF11273A)
-private val Blue = Color(0xFF176A87)
-private val Pale = Color(0xFFEAF4F5)
+private val Background = Color(0xFF0C141C)
+private val Panel = Color(0xFF121F2A)
+private val Border = Color(0xFF2B404D)
+private val Ink = Color(0xFFEDF5F4)
+private val Muted = Color(0xFF9AB0B9)
+private val Teal = Color(0xFF66E4C8)
+private val Blue = Color(0xFF83B8FF)
+private val StopRed = Color(0xFFBE3D48)
+private val CardShape = RoundedCornerShape(18.dp)
 
-private enum class ControlPage(val label: String) { CHASSIS("底盘驾驶"), ARM("机械臂点动"), LINE("半自动循迹") }
+private enum class ControlPage(val label: String) { CHASSIS("底盘"), ARM("机械臂"), LINE("循迹") }
 
 @Composable
-fun Controls(status: String, connected: Boolean, connect: () -> Unit, send: (Int, Int, Int, Char) -> Unit, stop: () -> Unit, startLine: () -> Unit, playAudio: () -> Unit, pauseAudio: () -> Unit) {
+fun Controls(
+    status: String, connected: Boolean, connect: () -> Unit,
+    drive: (Int, Int, Int) -> Unit, moveArm: (Char) -> Unit,
+    stop: () -> Unit, startLine: () -> Unit, playAudio: () -> Unit, pauseAudio: () -> Unit
+) {
     var page by remember { mutableStateOf(ControlPage.CHASSIS) }
-    var sendingAuto by remember { mutableStateOf(false) }
-    var vx by remember { mutableIntStateOf(0) }
-    var vy by remember { mutableIntStateOf(0) }
-    var yaw by remember { mutableIntStateOf(0) }
-    var key by remember { mutableStateOf('-') }
+    var automatic by remember { mutableStateOf(false) }
+    var translation by remember { mutableStateOf(Translation()) }
+    var turn by remember { mutableIntStateOf(0) }
+    var arm by remember { mutableStateOf('-') }
     var activePointers by remember { mutableIntStateOf(0) }
     var blocked by remember { mutableStateOf(false) }
     var generation by remember { mutableIntStateOf(0) }
-    val currentSend by rememberUpdatedState(send)
+    val currentDrive by rememberUpdatedState(drive)
+    val currentArm by rememberUpdatedState(moveArm)
     val currentStop by rememberUpdatedState(stop)
+
     fun reset() {
-        // 取消当前手势。仍在按屏的手指全部松开后，才允许新的运动指令。
-        sendingAuto = false
+        automatic = false
         generation++
         blocked = activePointers > 0
-        vx = 0; vy = 0; yaw = 0; key = '-'
+        translation = Translation()
+        turn = 0
+        arm = '-'
         currentStop()
     }
-    fun transmit() {
-        if (connected && !blocked && page != ControlPage.LINE) currentSend(vx, vy, yaw, key)
-    }
-    LaunchedEffect(connected) {
-        if (!connected) {
-            sendingAuto = false
-            generation++
-            blocked = activePointers > 0
-            vx = 0; vy = 0; yaw = 0; key = '-'
-        }
+    fun sendDrive() {
+        if (connected && !blocked) currentDrive(translation.forward, translation.left, turn)
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFF3F7F7)).pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                activePointers = event.changes.count { it.pressed }
-                if (activePointers == 0) blocked = false
-            }
-        }
-    }.systemBarsPadding().padding(horizontal = 24.dp, vertical = 14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("移动与机械臂控制台", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(status, color = if (connected) Blue else Color(0xFF7C8991), fontSize = 14.sp)
+    MaterialTheme(colorScheme = darkColorScheme(primary = Teal, onPrimary = Background, surface = Panel, onSurface = Ink)) {
+        Column(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF142531), Background, Background)))
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            activePointers = event.changes.count { it.pressed }
+                            if (activePointers == 0) blocked = false
+                        }
+                    }
+                }
+                .systemBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("C1 双摇杆", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(7.dp).background(if (connected) Teal else Muted, CircleShape))
+                Text(status, color = if (connected) Teal else Muted, fontSize = 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
                 OutlinedButton(onClick = connect) { Text(if (connected) "连接管理" else "连接设备") }
-                Button(onClick = { reset() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB83F42))) { Text("停止") }
+                Button(
+                    onClick = ::reset,
+                    colors = ButtonDefaults.buttonColors(containerColor = StopRed, contentColor = Color.White)
+                ) { Text("停止", fontWeight = FontWeight.Bold) }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ControlPage.values().forEach { next ->
-                FilledTonalButton(onClick = { if (page != next) { reset(); page = next } },
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (page == next) Blue else Color.White, contentColor = if (page == next) Color.White else Ink)) { Text(next.label) }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(when (page) { ControlPage.ARM -> "按住动作，松手保持"; ControlPage.CHASSIS -> "双手操作 · 松手归中"; ControlPage.LINE -> "半自动 · 运行与停止" }, color = Color(0xFF67808B), modifier = Modifier.align(Alignment.CenterVertically))
-        }
-        Spacer(Modifier.height(10.dp))
-        if (page == ControlPage.LINE) {
-            Column(Modifier.weight(1f).fillMaxWidth().background(Color.White, RoundedCornerShape(20.dp)),
-                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (sendingAuto) "正在发送循迹指令" else "等待启动", color = Ink, fontSize = 24.sp)
-                Spacer(Modifier.height(20.dp))
-                Button(enabled = connected && !blocked, onClick = {
-                    if (sendingAuto) reset() else { sendingAuto = true; startLine() }
-                }) { Text(if (sendingAuto) "停止循迹" else "启动循迹", fontSize = 22.sp) }
-            }
-        } else if (page == ControlPage.CHASSIS) {
-            val stickGeneration = generation
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                StickCard("平移", "上下前后 · 左右横移", connected && !blocked, generation, Modifier.weight(1f).fillMaxHeight()) { x, y ->
-                    if (generation == stickGeneration) { vx = -y; vy = -x; transmit() }
+
+            Row(
+                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ControlPage.entries.forEach { next ->
+                    FilledTonalButton(
+                        onClick = { if (page != next) { reset(); page = next } },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (page == next) Teal else Panel,
+                            contentColor = if (page == next) Background else Muted
+                        ),
+                        contentPadding = PaddingValues(horizontal = 13.dp)
+                    ) { Text(next.label, fontSize = 12.sp) }
                 }
-                StickCard("旋转", "左右转向", connected && !blocked, generation, Modifier.weight(1f).fillMaxHeight(), horizontalOnly = true) { x, _ ->
-                    if (generation == stickGeneration) { yaw = (-x * 0.45f).roundToInt(); transmit() }
+                Spacer(Modifier.weight(1f))
+                if (page != ControlPage.CHASSIS) {
+                    TextButton(onClick = playAudio, enabled = connected) { Text("播放") }
+                    TextButton(onClick = pauseAudio, enabled = connected) { Text("暂停") }
                 }
             }
-        } else {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val columns = listOf(
-                    listOf(Triple("升降", '5' to '6', "上升" to "下降"), Triple("夹爪", '7' to '8', "闭合" to "张开")),
-                    listOf(Triple("底座", '1' to '2', "正转" to "反转"), Triple("腕部", '3' to '4', "正转" to "反转"))
-                )
-                columns.forEach { groups ->
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        groups.forEach { (title, keys, labels) ->
-                            Row(Modifier.weight(1f).fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
-                                listOf(keys.first to labels.first, keys.second to labels.second).forEach { (action, label) ->
-                                    val epoch = generation
-                                    Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 7.dp).background(if (key == action) Blue else Pale, RoundedCornerShape(12.dp)).pointerInput(connected, generation) {
-                                        detectTapGestures(onPress = {
-                                            if (connected && !blocked && key == '-') {
-                                                key = action; transmit()
-                                                try { awaitRelease() } finally {
-                                                    if (generation == epoch && key == action) { key = '-'; transmit() }
-                                                }
-                                            }
-                                        })
-                                    }, contentAlignment = Alignment.Center) { Text(label, color = if (key == action) Color.White else Blue, fontWeight = FontWeight.SemiBold) }
+
+            when (page) {
+                ControlPage.CHASSIS -> {
+                    val stickGeneration = generation
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StickCard(
+                            title = "平移", description = "前后 · 横移 · 45° 斜移",
+                            readout = "前后 ${translation.forward}   横移 ${translation.left}",
+                            enabled = connected && !blocked, generation = generation, horizontalOnly = false,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        ) { x, y ->
+                            if (generation == stickGeneration) {
+                                val next = DriveInput.translation(x, y)
+                                if (translation != next) { translation = next; sendDrive() }
+                            }
+                        }
+                        StickCard(
+                            title = "原地转向", description = "左转 ←    → 右转",
+                            readout = "转向 $turn",
+                            enabled = connected && !blocked, generation = generation, horizontalOnly = true,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        ) { x, _ ->
+                            if (generation == stickGeneration) {
+                                val next = DriveInput.turn(x)
+                                if (turn != next) { turn = next; sendDrive() }
+                            }
+                        }
+                    }
+                }
+                ControlPage.LINE -> {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().background(Panel, CardShape).border(1.dp, Border, CardShape),
+                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(if (automatic) "正在发送循迹指令" else "循迹模式", color = Ink, fontSize = 22.sp)
+                        Button(enabled = connected && !blocked, onClick = {
+                            if (automatic) reset() else { automatic = true; startLine() }
+                        }) { Text(if (automatic) "停止循迹" else "启动循迹") }
+                    }
+                }
+                ControlPage.ARM -> {
+                    val controls = listOf(
+                        listOf(Triple("升降", '5' to '6', "上升" to "下降"), Triple("夹爪", '7' to '8', "闭合" to "张开")),
+                        listOf(Triple("底座", '1' to '2', "正转" to "反转"), Triple("腕部", '3' to '4', "正转" to "反转"))
+                    )
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        controls.forEach { groups ->
+                            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                groups.forEach { (title, keys, labels) ->
+                                    Row(
+                                        Modifier.weight(1f).fillMaxWidth().background(Panel, CardShape).padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
+                                        listOf(keys.first to labels.first, keys.second to labels.second).forEach { (action, label) ->
+                                            val epoch = generation
+                                            Box(
+                                                Modifier.weight(1f).fillMaxHeight().padding(vertical = 7.dp)
+                                                    .background(if (arm == action) Teal else Background, RoundedCornerShape(12.dp))
+                                                    .pointerInput(connected, generation) {
+                                                        detectTapGestures(onPress = {
+                                                            if (connected && !blocked && arm == '-') {
+                                                                arm = action
+                                                                currentArm(arm)
+                                                                try { awaitRelease() } finally {
+                                                                    if (generation == epoch && arm == action) {
+                                                                        arm = '-'
+                                                                        currentArm(arm)
+                                                                    }
+                                                                }
+                                                            }
+                                                        })
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) { Text(label, color = if (arm == action) Background else Teal) }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -139,59 +210,93 @@ fun Controls(status: String, connected: Boolean, connect: () -> Unit, send: (Int
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("停止：底盘停车，机械臂保持当前位置", Modifier.weight(1f), color = Color(0xFF7D919A), fontSize = 12.sp)
-            OutlinedButton(onClick = playAudio, enabled = connected) { Text("播放音频") }
-            OutlinedButton(onClick = pauseAudio, enabled = connected) { Text("暂停音频") }
-        }
     }
 }
 
 @Composable
-private fun StickCard(title: String, subtitle: String, enabled: Boolean, generation: Int, modifier: Modifier = Modifier, horizontalOnly: Boolean = false, onMove: (Int, Int) -> Unit) {
+private fun StickCard(
+    title: String, description: String, readout: String, enabled: Boolean,
+    generation: Int, horizontalOnly: Boolean, modifier: Modifier, onMove: (Float, Float) -> Unit
+) {
+    val accent = if (horizontalOnly) Blue else Teal
     var position by remember { mutableStateOf(Offset.Zero) }
-    val currentGeneration by rememberUpdatedState(generation)
     LaunchedEffect(generation, enabled) { position = Offset.Zero }
-    Column(modifier.background(Color.White, RoundedCornerShape(20.dp)).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = Color(0xFF78909A), fontSize = 12.sp)
+
+    Column(
+        modifier.background(Panel, CardShape).border(1.dp, Border, CardShape).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(description, color = Muted, fontSize = 11.sp)
+            }
+            Text(readout, color = accent, fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val size = minOf(maxWidth, maxHeight) * 0.85f
-            Canvas(Modifier.size(size).pointerInput(enabled, generation) {
+            val shortSide = minOf(maxWidth, maxHeight)
+            val stickWidth = if (horizontalOnly) minOf(maxWidth, shortSide * 1.7f) else shortSide
+            Canvas(Modifier.width(stickWidth).height(shortSide).pointerInput(enabled, generation, horizontalOnly) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val radius = minOf(this@pointerInput.size.width, this@pointerInput.size.height) / 2f
+                    val down = awaitFirstDown()
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val travel = if (horizontalOnly) size.width * 0.36f else minOf(cx, cy) * 0.72f
                     fun update(point: Offset) {
-                        val delta = point - Offset(radius, radius)
-                        val length = hypot(delta.x, delta.y)
-                        val limited = if (length > radius) delta * (radius / length) else delta
-                        position = Offset(limited.x / radius, if (horizontalOnly) 0f else limited.y / radius)
-                        // 摇杆中心留 12% 死区，避免松手附近的小位移触发运动。
-                        fun axis(value: Float) = if (kotlin.math.abs(value) < 0.12f) 0 else (value * 100).roundToInt().coerceIn(-100, 100)
-                        onMove(axis(position.x), axis(position.y))
+                        val x = (point.x - cx) / travel
+                        val y = if (horizontalOnly) 0f else (point.y - cy) / travel
+                        position = if (horizontalOnly) {
+                            Offset(-DriveInput.turn(x) / 100f, 0f)
+                        } else {
+                            val value = DriveInput.translation(x, y)
+                            Offset(-value.left / 100f, -value.forward / 100f)
+                        }
+                        onMove(x, y)
                     }
                     try {
+                        down.consume()
                         update(down.position)
                         do {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (change.pressed) { update(change.position); change.consume() }
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.pressed) {
+                                update(change.position)
+                                change.consume()
+                            }
                         } while (change.pressed)
                     } finally {
                         position = Offset.Zero
-                        onMove(0, 0)
+                        onMove(0f, 0f)
                     }
                 }
             }) {
-                val r = this.size.minDimension / 2f
-                drawCircle(Pale, r)
-                drawCircle(Color(0xFFD0E5E7), r * 0.72f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
-                drawCircle(Blue.copy(alpha = if (enabled) 0.9f else 0.35f), r * 0.25f, center = center + position * (r * 0.68f))
+                val radius = size.minDimension / 2f
+                val accentInk = accent.copy(alpha = if (enabled) 1f else 0.38f)
+                val travel = if (horizontalOnly) size.width * 0.36f else radius * 0.72f
+                if (horizontalOnly) {
+                    drawLine(Border, center - Offset(travel, 0f), center + Offset(travel, 0f), 14.dp.toPx(), StrokeCap.Round)
+                    drawLine(accentInk.copy(alpha = 0.5f), center - Offset(travel, 0f), center + Offset(travel, 0f), 1.dp.toPx())
+                    drawCircle(accentInk, 3.dp.toPx(), center - Offset(travel, 0f))
+                    drawCircle(accentInk, 3.dp.toPx(), center + Offset(travel, 0f))
+                } else {
+                    val gate = Path()
+                    for (i in 0..7) {
+                        val theta = i * PI / 4
+                        val vector = Offset(cos(theta).toFloat(), sin(theta).toFloat())
+                        val rim = center + vector * (radius * 0.95f)
+                        if (i == 0) gate.moveTo(rim.x, rim.y) else gate.lineTo(rim.x, rim.y)
+                        drawLine(Border, center + vector * (radius * 0.34f), center + vector * (radius * 0.74f), 1.dp.toPx())
+                        drawCircle(accentInk.copy(alpha = 0.65f), 2.dp.toPx(), center + vector * (radius * 0.85f))
+                    }
+                    gate.close()
+                    drawPath(gate, Border, style = Stroke(1.dp.toPx()))
+                    drawCircle(Border, radius * 0.36f, style = Stroke(1.dp.toPx()))
+                }
+                val knob = center + position * travel
+                drawCircle(Background, radius * 0.27f, knob)
+                drawCircle(accentInk, radius * 0.25f, knob, style = Stroke(2.dp.toPx()))
+                drawCircle(accentInk.copy(alpha = 0.22f), radius * 0.21f, knob)
             }
         }
     }
 }
-
-
