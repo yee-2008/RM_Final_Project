@@ -103,6 +103,7 @@ volatile float C1_WheelKi = 0.0f;
 volatile float C1_WheelKd = 0.0f;
 
 /* 【分模式 PID】行顺序左前、右前、左后、右后；每行 {Kp, Ki, Kd}。 */
+/* 【左右平移 PID】左摇杆纯向左或向右推。 */
 volatile WheelPidGains C1_StrafePid[4] = {
   {60.0f, 0.0f, 0.0f}, /* 左前 */
   {60.0f, 0.0f, 0.0f}, /* 右前 */
@@ -110,6 +111,7 @@ volatile WheelPidGains C1_StrafePid[4] = {
   {60.0f, 0.0f, 0.0f}  /* 右后 */
 };
 
+/* 【45° 斜移 PID】左摇杆推向左前、右前、左后、右后。 */
 volatile WheelPidGains C1_DiagonalPid[4] = {
   {60.0f, 0.0f, 0.0f}, /* 左前 */
   {60.0f, 0.0f, 0.0f}, /* 右前 */
@@ -117,6 +119,7 @@ volatile WheelPidGains C1_DiagonalPid[4] = {
   {60.0f, 0.0f, 0.0f}  /* 右后 */
 };
 
+/* 【原地左右转 PID】左摇杆回中，只推右摇杆。 */
 volatile WheelPidGains C1_TurnPid[4] = {
   {60.0f, 0.0f, 0.0f}, /* 左前 */
   {60.0f, 0.0f, 0.0f}, /* 右前 */
