@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>07 O 型麦轮 · 轮速调校</title>
+<style>
+:root{color-scheme:dark;--bg:#0d151c;--panel:#14222d;--line:#2d4250;--text:#edf5f5;--muted:#a9bcc5;--mint:#72e6ca;--amber:#ffd08a;--red:#ffacab}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 32% 0,#1c313c 0%,var(--bg) 52%);color:var(--text);font:15px/1.65 "Microsoft YaHei UI","PingFang SC",sans-serif}
+main{max-width:1150px;margin:auto;padding:36px 22px 55px}
+header h1{font-size:clamp(26px,5vw,42px);letter-spacing:.015em;line-height:1.2;margin:0 0 8px}
+header p{margin:0 0 19px;color:var(--muted)}
+.tabs,.choices,.chips{display:flex;flex-wrap:wrap;gap:8px}
+.tabs{margin-bottom:14px}
+button,input{font:inherit}
+button{color:var(--text);background:#182a35;border:1px solid var(--line);border-radius:9px;padding:8px 13px;cursor:pointer}
+button:hover{background:#263b48}
+button[aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:#0a231f;font-weight:700}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.workspace{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(0,1.1fr);gap:14px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+h2,h3,p{margin:0}
+h2{font-size:20px;line-height:1.4;margin-bottom:12px}
+h3{font-size:15px;margin-bottom:7px}
+fieldset{border:0;padding:0;margin:0 0 15px;min-width:0}
+legend{padding:0;margin-bottom:6px;font-weight:650}
+label{display:block}
+.chassis{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px 34px;max-width:290px;margin:7px auto 13px;padding:28px 20px 12px;background:#101b23;border:1px solid var(--line);border-radius:18px}
+.chassis:before{content:"↑ 车头";position:absolute;top:3px;left:0;right:0;text-align:center;color:var(--muted);font-size:12px}
+.chassis button{padding:8px 9px;z-index:1}
+.chassis button[aria-pressed=true]{background:var(--amber);color:#32200d;border-color:var(--amber)}
+.axle{position:absolute;inset:37px 29% 25px;border:1px dashed #4b6574;border-radius:9px;pointer-events:none}
+.side-note,.micro,summary{color:var(--muted);font-size:13px}
+details{border-top:1px solid var(--line);padding-top:11px}
+summary{cursor:pointer;font-weight:650}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.fields label{font-size:13px;color:var(--muted)}
+input[type=number]{display:block;width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#0e1921;color:var(--text);font-variant-numeric:tabular-nums}
+.range{display:flex;align-items:center;gap:10px;margin-top:9px}
+input[type=range]{min-width:0;flex:1;accent-color:var(--mint)}
+output,code{color:var(--mint);font-variant-numeric:tabular-nums}
+code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+.result{min-height:460px}
+.status{border-left:3px solid var(--mint);background:#102a2c;padding:11px 13px;border-radius:0 10px 10px 0;margin-bottom:12px}
+.status.warn{border-color:var(--amber);background:#302719}
+.status.fail{border-color:var(--red);background:#382529}
+.status strong{font-size:17px}
+.status p{color:var(--text);margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}
+th,td{padding:7px 5px;text-align:left;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:650}
+.zero{color:var(--muted)}
+.emphasis{color:var(--amber);font-weight:700}
+.actions{display:grid;gap:8px;margin:12px 0}
+.action{padding:9px 10px;border:1px solid var(--line);border-radius:9px}
+.action b{display:block}
+.action p{font-size:13px;color:var(--muted)}
+.scale-example{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+@media(max-width:760px){.workspace{grid-template-columns:1fr}.result{min-height:0}main{padding:24px 13px 35px}.panel{padding:15px}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>07 O 型麦轮调校</h1>
+    <p>选遥控动作，再按俯视看到的绕转情况选择。建议对应 Keil Watch 中的分轮速度系数。</p>
+  </header>
+  <nav class="tabs" aria-label="运动模式" id="modes"></nav>
+  <div class="workspace">
+    <section class="panel" aria-labelledby="observe-label">
+      <h2 id="observe-label">现场观察</h2>
+      <fieldset><legend>遥控指令</legend><div id="commands" class="choices"></div></fieldset>
+      <fieldset>
+        <legend>车大致绕哪只轮转</legend>
+        <div class="chassis" id="pivots"><span class="axle" aria-hidden="true"></span></div>
+        <p class="micro">以车头向上、从上往下看为准。</p>
+      </fieldset>
+      <fieldset><legend>实际旋转方向</legend><div id="directions" class="choices"></div></fieldset>
+      <details>
+        <summary>填写 Watch 实测轮速（可选）</summary>
+        <p class="micro">同一小幅指令保持稳定后，填每轮实测均值，单位 rad/s，保留正负号。</p>
+        <div class="fields" id="speeds"></div>
+        <button type="button" id="clear">清除实测值</button>
+      </details>
+      <label class="range" for="power">推杆幅度 <input id="power" type="range" min="20" max="100" value="40"><output id="power-value">40%</output></label>
+    </section>
+    <section class="panel result" aria-labelledby="result-label">
+      <h2 id="result-label">判断与调整</h2>
+      <div id="assessment" aria-live="polite"></div>
+      <table>
+        <thead><tr><th scope="col">轮位</th><th scope="col">目标 mm/s</th><th scope="col">目标 rad/s</th><th scope="col">实测 rad/s</th></tr></thead>
+        <tbody id="wheel-targets"></tbody>
+      </table>
+      <p class="micro scale-example">表中按系数 1.0 计算。已经调过系数时，实际目标以 <code>wheelTarget[i] / 40</code> 为准。系数只改变目标，实测值来自 <code>C1_WheelSpeed</code>。</p>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+
+const wheels = ["左前", "右前", "左后", "右后"];
+const side = [1, -1, 1, -1];  // FL/FR/RL/RR 在车体左、右侧
+const end = [1, 1, -1, -1];   // 前、后轴
+const lateral = [1, -1, -1, 1]; // 07 O 型的 vy 系数
+const yaw = [-1, 1, -1, 1];     // 07 左转正命令的四轮符号
+const modes = {
+  strafe: {
+    label: "左右平移", array: "C1_StrafeScale",
+    commands: { left: ["左移", 0, 1, 0], right: ["右移", 0, -1, 0] },
+  },
+  diagonal: {
+    label: "45° 斜移", array: "C1_DiagonalScale",
+    commands: {
+      fl: ["左前", 1, 1, 0], fr: ["右前", 1, -1, 0],
+      rl: ["左后", -1, 1, 0], rr: ["右后", -1, -1, 0],
+    },
+  },
+  turn: {
+    label: "原地左右转", array: "C1_TurnScale",
+    commands: { ccw: ["左转", 0, 0, 1], cw: ["右转", 0, 0, -1] },
+  },
+};
+
+function targets(mode, command, percent) {
+  const [, x, y, turn] = modes[mode].commands[command];
+  const translation = mode === "diagonal" ? Math.round(percent * Math.SQRT1_2) : percent;
+  const values = wheels.map((_, i) => x * translation + lateral[i] * y * translation + yaw[i] * turn * percent);
+  const peak = Math.max(100, ...values.map(Math.abs));
+  return values.map(value => value * 100 / peak);
+}
+
+function classify(mode, command, percent, pivot, rotation, actual) {
+  const desired = targets(mode, command, percent);
+  const active = desired.map((target, index) => ({ index, target, actual: actual[index] }))
+    .filter(wheel => wheel.target !== 0);
+  const fault = active.filter(w => Number.isFinite(w.actual) &&
+    (Math.abs(w.actual) < 0.08 || Math.sign(w.actual) !== Math.sign(w.target)));
+  if (fault.length) {
+    return { status: "feedback", desired, fault };
+  }
+
+  const seenYaw = rotation === "cw" ? -1 : 1;
+  if (mode === "turn" && seenYaw !== (command === "cw" ? -1 : 1)) {
+    return { status: "opposite", desired };
+  }
+
+  // 绕某轮转时，车体中心的大致附带平移方向由该轮的位置和实际旋向推断。
+  const driftX = seenYaw * side[pivot];
+  const driftY = -seenYaw * end[pivot];
+  const score = active.map(w => ({
+    ...w,
+    effect: Math.sign(w.target) * (mode === "turn"
+      ? driftX + lateral[w.index] * driftY
+      : seenYaw * yaw[w.index]),
+  }));
+  const reduce = score.filter(w => w.effect > 0).map(w => w.index);
+  const raise = score.filter(w => w.effect < 0).map(w => w.index);
+  const available = score.filter(w => Number.isFinite(w.actual));
+  const complete = available.length === score.length;
+  let recommendation = null;
+  if (complete) {
+    const fastest = Math.max(...available.map(w => Math.abs(w.actual)));
+    const slowest = Math.min(...available.map(w => Math.abs(w.actual)));
+    if (fastest - slowest < Math.max(0.12, fastest * 0.12)) {
+      return { status: "similar", desired, reduce, raise };
+    }
+    const midpoint = (fastest + slowest) / 2;
+    const supported = available.map(w => ({
+      index: w.index,
+      direction: w.effect > 0 ? "down" : "up",
+      score: (Math.abs(w.actual) - midpoint) * w.effect,
+    })).filter(w => w.score > 0.03)
+      .sort((a,b) => b.score - a.score || Number(b.direction === "down") - Number(a.direction === "down"));
+    if (supported.length) recommendation = supported[0];
+  }
+  return { status: "candidates", desired, reduce, raise, recommendation, complete };
+}
+
+const state = { mode: "strafe", command: "left", pivot: 2, rotation: "cw", actual: wheels.map(() => NaN) };
+const byId = id => document.getElementById(id);
+const directionNames = { cw: "顺时针 ↻", ccw: "逆时针 ↺" };
+
+function button(text, action, pressed) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.textContent = text;
+  el.setAttribute("aria-pressed", String(pressed));
+  el.addEventListener("click", action);
+  return el;
+}
+
+function updateChoices() {
+  const groups = [
+    ["modes", Object.entries(modes).map(([key, mode]) => [key, mode.label]), "mode"],
+    ["commands", Object.entries(modes[state.mode].commands).map(([key, command]) => [key, command[0]]), "command"],
+    ["pivots", wheels.map((wheel, index) => [index, wheel]), "pivot"],
+    ["directions", Object.entries(directionNames), "rotation"],
+  ];
+  for (const [id, items, key] of groups) {
+    const host = byId(id);
+    const oldButtons = [...host.querySelectorAll("button")];
+    const focused = oldButtons.indexOf(document.activeElement);
+    for (const el of oldButtons) el.remove();
+    for (const [value, title] of items) host.append(button(title, () => {
+      if (state[key] === value) return;
+      state[key] = value;
+      if (key === "mode") state.command = Object.keys(modes[value].commands)[0];
+      if (key === "mode" || key === "command") {
+        state.actual = wheels.map(() => NaN);
+        byId("speeds").querySelectorAll("input").forEach(input => { input.value = ""; });
+      }
+      updateChoices();
+      render();
+    }, state[key] === value));
+    if (focused >= 0) host.querySelectorAll("button")[focused]?.focus();
+  }
+}
+
+function format(value) {
+  return value === 0 ? "0" : (value > 0 ? "+" : "−") + Math.abs(value).toFixed(2);
+}
+
+function render() {
+  const percent = Number(byId("power").value);
+  byId("power-value").value = percent + "%";
+  const answer = classify(state.mode, state.command, percent, state.pivot, state.rotation, state.actual);
+  const scale = modes[state.mode].array;
+  const nameList = indexes => indexes.map(i => wheels[i]).join("、");
+  const scaleName = i => "<code>" + scale + "[" + i + "]</code>";
+  byId("wheel-targets").innerHTML = answer.desired.map((target, i) => {
+    const sample = state.actual[i];
+    return "<tr>" +
+      "<td" + (state.pivot === i ? ' class="emphasis"' : "") + ">" + wheels[i] + " [" + i + "]</td>" +
+      '<td class="' + (target === 0 ? "zero" : "") + '">' + format(target) + "</td>" +
+      "<td>" + format(target / 40) + "</td><td>" + (Number.isFinite(sample) ? format(sample) : "—") + "</td></tr>";
+  }).join("");
+
+  let tone = "", title = "", lead = "", actions = "";
+  if (answer.status === "feedback") {
+    tone = "fail";
+    title = "先排查 " + nameList(answer.fault.map(w => w.index));
+    lead = answer.fault.map(w => wheels[w.index] + (Math.abs(w.actual) < 0.08
+      ? "有目标但反馈接近零" : "反馈与目标反号")).join("，") +
+      "。先架空确认车轮实际转向。轮子在转但反馈异常时，核对该轮的编码器与 countsPerTurn。";
+  } else if (answer.status === "opposite") {
+    tone = "fail";
+    title = "实际旋向和转向指令相反";
+    lead = "先架空核对四轮是否按表中的正负方向转，再确认轮位与 O 型滚子安装。速度系数只调大小，无法把一只轮的方向反过来。";
+  } else if (answer.status === "similar") {
+    title = "同组驱动轮的实测速度接近";
+    lead = "如果落地仍绕轮转，优先核对滚子方向、四轮触地和该轮是否打滑。系数调整需要能反复测到同样的偏差。";
+  } else {
+    const chosen = answer.recommendation;
+    if (chosen) {
+      title = "先试" + (chosen.direction === "down" ? "降低" : "提高") + wheels[chosen.index] + "目标";
+      lead = "实测差异与观察到的偏转方向一致。先把 " + scaleName(chosen.index) + " 从 1.00 试到 " +
+        (chosen.direction === "down" ? "0.95" : "1.05") + "，保持同一推杆位置复测。若已调过系数，就基于当前值小改。若该轮 PWM 已到 100%，降低推杆幅度后复测。";
+    } else {
+      tone = "warn";
+      title = answer.complete ? "当前偏差不足以支持单轮调节" : "先看优先检查项";
+      lead = (answer.desired[state.pivot] === 0
+        ? "你选的" + wheels[state.pivot] + "在这个斜移指令下目标为零。先对比实际驱动的两只对角轮。"
+        : "你选的" + wheels[state.pivot] + "有非零目标，先确认它能按表中的方向转、反馈也跟得上。") +
+        (answer.complete ? " 实测差异与这次绕转方向没有对上，低速复测并检查触地。" : " 绕转现象只能列候选，填写有目标轮的实测值后再定调哪只。");
+    }
+  }
+
+  if (answer.status === "candidates" && (answer.reduce.length || answer.raise.length)) {
+    actions = '<div class="actions">' +
+      (answer.reduce.length ? '<div class="action"><b>若这些轮确实偏快，试降 ' + nameList(answer.reduce) + '</b><p>' + answer.reduce.map(scaleName).join(" · ") + '</p></div>' : "") +
+      (answer.raise.length ? '<div class="action"><b>若这些轮确实偏慢且 PWM 有余量，试升 ' + nameList(answer.raise) + '</b><p>' + answer.raise.map(scaleName).join(" · ") + '</p></div>' : "") +
+      '</div>';
+  }
+  byId("assessment").innerHTML = '<div class="status ' + tone + '"><strong>' + title + "</strong><p>" + lead + "</p></div>" + actions;
+}
+
+wheels.forEach((wheel, i) => {
+  const label = document.createElement("label");
+  label.textContent = wheel + " [" + i + "]";
+  const input = document.createElement("input");
+  input.type = "number";
+  input.step = "any";
+  input.placeholder = "未填";
+  input.addEventListener("input", () => { state.actual[i] = input.valueAsNumber; render(); });
+  label.append(input);
+  byId("speeds").append(label);
+});
+byId("clear").addEventListener("click", () => {
+  state.actual = wheels.map(() => NaN);
+  byId("speeds").querySelectorAll("input").forEach(input => { input.value = ""; });
+  render();
+});
+byId("power").addEventListener("input", () => {
+  state.actual = wheels.map(() => NaN);
+  byId("speeds").querySelectorAll("input").forEach(input => { input.value = ""; });
+  render();
+});
+updateChoices();
+render();
+</script>
+</body>
+</html>
