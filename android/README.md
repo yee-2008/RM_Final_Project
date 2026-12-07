@@ -1,6 +1,6 @@
 ## C1 双摇杆 7.0
 
-[下载双摇杆 APK](downloads/c1-dual-stick-7.0.apk)，搭配[第 07 个 Keil 工程](../firmware/dual-stick/操作步骤.md)和[固件 HEX](../firmware/downloads/C1_F407-dual-stick.hex)。新包名为 `cn.hit.c1.twinstick`，可与 6.0 同时安装。手机先在系统蓝牙里配对 HC-05，再在 App 内选「连接设备」。
+[下载双摇杆 APK](downloads/c1-dual-stick-7.0.apk)，按滚子布置选择 [07 O 型固件](../firmware/dual-stick/操作步骤.md)或 [08 X 型固件](../firmware/dual-stick-x/操作步骤.md)。新包名为 `cn.hit.c1.twinstick`，可与 6.0 同时安装。手机先在系统蓝牙里配对 HC-05，再在 App 内选「连接设备」。
 
 - 固定横屏。左杆限位到八个方向，保留力度。右杆只采左右，左杆回中时可原地转向。
 - 两杆可同时操作。松开一杆清掉该杆的分量，两杆回中或点击「停止」发送 `S\n`。固件按第 06 个工程的 100%／200 ms 参数主动制动。
