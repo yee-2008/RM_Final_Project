@@ -25,6 +25,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <math.h>
+#include <stddef.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -38,18 +39,12 @@ typedef struct {
   uint16_t in2Pin;
 } Motor;
 
-typedef struct {
-  float kp;
-  float ki;
-  float kd;
-} WheelPidGains;
-
 typedef enum {
-  PID_STRAIGHT,
-  PID_STRAFE,
-  PID_DIAGONAL,
-  PID_TURN
-} WheelPidMode;
+  MOTION_STRAIGHT,
+  MOTION_STRAFE,
+  MOTION_DIAGONAL,
+  MOTION_TURN
+} MotionMode;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -86,7 +81,7 @@ static int8_t outputDirection[4];
 static int8_t lastDirection[4];
 static uint32_t offSince[4];
 static float wheelTarget[4];
-static WheelPidMode pidMode;
+static MotionMode motionMode;
 static uint32_t lastCommandMs;
 static uint8_t commandActive;
 static char frame[32];
@@ -97,35 +92,18 @@ static uint32_t lastControlMs;
 static uint32_t brakeStartedMs;
 static uint8_t brakeActive;
 
-/* 【直行 PID】Kp 分轮，Ki/Kd 共用。反馈单位 rad/s。 */
-volatile float C1_WheelKp[4] = {60.0f, 60.0f, 60.0f, 60.0f};
+/* 【总 PID】所有模式和四轮共用增益，每轮仍单独计算反馈与积分。 */
+volatile float C1_WheelKp = 60.0f;
 volatile float C1_WheelKi = 0.0f;
 volatile float C1_WheelKd = 0.0f;
 
-/* 【分模式 PID】行顺序左前、右前、左后、右后；每行 {Kp, Ki, Kd}。 */
-/* 【左右平移 PID】左摇杆纯向左或向右推。 */
-volatile WheelPidGains C1_StrafePid[4] = {
-  {60.0f, 0.0f, 0.0f}, /* 左前 */
-  {60.0f, 0.0f, 0.0f}, /* 右前 */
-  {60.0f, 0.0f, 0.0f}, /* 左后 */
-  {60.0f, 0.0f, 0.0f}  /* 右后 */
-};
-
-/* 【45° 斜移 PID】左摇杆推向左前、右前、左后、右后。 */
-volatile WheelPidGains C1_DiagonalPid[4] = {
-  {60.0f, 0.0f, 0.0f}, /* 左前 */
-  {60.0f, 0.0f, 0.0f}, /* 右前 */
-  {60.0f, 0.0f, 0.0f}, /* 左后 */
-  {60.0f, 0.0f, 0.0f}  /* 右后 */
-};
-
-/* 【原地左右转 PID】左摇杆回中，只推右摇杆。 */
-volatile WheelPidGains C1_TurnPid[4] = {
-  {60.0f, 0.0f, 0.0f}, /* 左前 */
-  {60.0f, 0.0f, 0.0f}, /* 右前 */
-  {60.0f, 0.0f, 0.0f}, /* 左后 */
-  {60.0f, 0.0f, 0.0f}  /* 右后 */
-};
+/* 【速度系数】依次为左前、右前、左后、右后。1.0 表示原目标速度。 */
+/* 左右平移：左摇杆纯向左或向右推。 */
+volatile float C1_StrafeScale[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+/* 45° 斜移：左摇杆推向左前、右前、左后、右后。 */
+volatile float C1_DiagonalScale[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+/* 原地左右转：左摇杆回中，只推右摇杆。 */
+volatile float C1_TurnScale[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 volatile float C1_WheelSpeed[4];
 
@@ -255,12 +233,12 @@ static void ReadCommand(uint32_t now)
     return;
   }
 
-  /* 混合指令按左杆的平移模式选增益；原地转向只用转向组。 */
-  WheelPidMode nextMode = PID_STRAIGHT;
-  if (vy != 0) nextMode = vx == 0 ? PID_STRAFE : PID_DIAGONAL;
-  else if (vx == 0 && rotation != 0) nextMode = PID_TURN;
-  if (pidMode != nextMode) {
-    pidMode = nextMode;
+  /* 混合指令按左杆的平移模式选系数；原地转向只用转向组。 */
+  MotionMode nextMode = MOTION_STRAIGHT;
+  if (vy != 0) nextMode = vx == 0 ? MOTION_STRAFE : MOTION_DIAGONAL;
+  else if (vx == 0 && rotation != 0) nextMode = MOTION_TURN;
+  if (motionMode != nextMode) {
+    motionMode = nextMode;
     for (uint32_t i = 0; i < 4; ++i) integralDuty[i] = 0;
   }
 
@@ -276,7 +254,24 @@ static void ReadCommand(uint32_t now)
   for (uint32_t i = 0; i < 4; ++i) {
     if (fabsf(wheelTarget[i]) > peak) peak = fabsf(wheelTarget[i]);
   }
-  for (uint32_t i = 0; i < 4; ++i) wheelTarget[i] *= 100.0f / peak;
+  const volatile float *speedScale = NULL;
+  switch (motionMode) {
+  case MOTION_STRAFE:   speedScale = C1_StrafeScale; break;
+  case MOTION_DIAGONAL: speedScale = C1_DiagonalScale; break;
+  case MOTION_TURN:     speedScale = C1_TurnScale; break;
+  case MOTION_STRAIGHT: break;
+  }
+
+  /* 先归一化原目标。分轮乘系数之后独立限幅，避免调一轮牵动其他三轮。 */
+  const float normalization = 100.0f / peak;
+  for (uint32_t i = 0; i < 4; ++i) {
+    float target = wheelTarget[i] * normalization;
+    if (speedScale != NULL) {
+      const float factor = speedScale[i];
+      target *= isfinite(factor) && factor >= 0.0f ? factor : 0.0f;
+    }
+    wheelTarget[i] = fminf(100.0f, fmaxf(-100.0f, target));
+  }
 
   lastCommandMs = firstByteMs;
   commandActive = 1;
@@ -324,16 +319,6 @@ static void SampleEncoders(float dt)
   }
 }
 
-static WheelPidGains ReadWheelGains(uint32_t i)
-{
-  switch (pidMode) {
-  case PID_STRAFE: return C1_StrafePid[i];
-  case PID_DIAGONAL: return C1_DiagonalPid[i];
-  case PID_TURN: return C1_TurnPid[i];
-  default: return (WheelPidGains){C1_WheelKp[i], C1_WheelKi, C1_WheelKd};
-  }
-}
-
 /* 占空比由开环前馈和闭环修正相加，输出限定在目标方向的 0–100%。 */
 static float WheelDuty(uint32_t i, float dt)
 {
@@ -345,13 +330,13 @@ static float WheelDuty(uint32_t i, float dt)
 
   float minimum = target > 0 ? 0 : -PWM_LIMIT;
   float maximum = target > 0 ? PWM_LIMIT : 0;
-  WheelPidGains gains = ReadWheelGains(i);
   float error = target - C1_WheelSpeed[i];
-  float proportional = gains.kp * error;
+  float proportional = C1_WheelKp * error;
   /* D 项使用实测轮速的变化率，避免目标突变直接冲击 D 项。 */
-  float derivative = -gains.kd * acceleration[i];
-  float increment = gains.ki * error * dt;
-  if (gains.ki == 0) integralDuty[i] = 0;
+  float derivative = -C1_WheelKd * acceleration[i];
+  const float ki = C1_WheelKi;
+  float increment = ki * error * dt;
+  if (ki == 0) integralDuty[i] = 0;
 
   float base = wheelTarget[i] * (PWM_LIMIT / 100.0f) + proportional + derivative;
   float next = base + integralDuty[i] + increment;
