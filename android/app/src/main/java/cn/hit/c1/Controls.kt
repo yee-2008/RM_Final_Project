@@ -52,7 +52,6 @@ fun Controls(
     var automatic by remember { mutableStateOf(false) }
     var translation by remember { mutableStateOf(Translation()) }
     var turn by remember { mutableIntStateOf(0) }
-    var armAngles by remember { mutableStateOf(List(5) { 90f }) }
     var activePointers by remember { mutableIntStateOf(0) }
     var blocked by remember { mutableStateOf(false) }
     var generation by remember { mutableIntStateOf(0) }
@@ -171,25 +170,26 @@ fun Controls(
                 }
                 ControlPage.ARM -> {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("初始 90° 仅作参考，调节后点“发送角度”才会驱动舵机。", color = Muted, fontSize = 12.sp)
-                        listOf("底座旋转", "腕部摆动", "抬臂 / 降臂", "夹爪开合", "末端旋转")
-                            .chunked(3).forEachIndexed { rowIndex, row ->
+                        Text("按住按钮转动，松手立即停止。夹爪为 360°舵机。", color = Muted, fontSize = 12.sp)
+                        listOf(
+                            Triple(0, "底座旋转", "正转" to "反转"),
+                            Triple(1, "腕部摆动", "正转" to "反转"),
+                            Triple(2, "升降", "上升" to "下降"),
+                            Triple(3, "夹爪", "张开" to "闭合"),
+                            Triple(4, "末端旋转", "正转" to "反转")
+                        ).chunked(2).forEach { row ->
                                 Row(
                                     Modifier.weight(1f).fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    row.forEachIndexed { columnIndex, name ->
-                                        val index = rowIndex * 3 + columnIndex
+                                    row.forEach { (index, name, labels) ->
                                         ServoControl(
-                                            name = name,
-                                            angle = armAngles[index],
+                                            name = name, forwardLabel = labels.first, reverseLabel = labels.second,
                                             enabled = connected && !blocked,
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                                            onAngleChange = { value -> armAngles = armAngles.toMutableList().also { it[index] = value } },
-                                            onSend = { currentArm(index, armAngles[index].roundToInt()) }
-                                        )
+                                            modifier = Modifier.weight(1f).fillMaxHeight()
+                                        ) { direction -> currentArm(index, direction) }
                                     }
-                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                     }
@@ -201,27 +201,54 @@ fun Controls(
 
 @Composable
 private fun ServoControl(
-    name: String, angle: Float, enabled: Boolean, modifier: Modifier,
-    onAngleChange: (Float) -> Unit, onSend: () -> Unit
+    name: String, forwardLabel: String, reverseLabel: String,
+    enabled: Boolean, modifier: Modifier, onHold: (Int) -> Unit
 ) {
     Column(
         modifier.background(Panel, CardShape).border(1.dp, Border, CardShape)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.weight(1f), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("${angle.roundToInt()}°", color = Teal, fontFamily = FontFamily.Monospace)
+        Text(name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HoldButton(forwardLabel, 1, enabled, Modifier.weight(1f), onHold)
+            HoldButton(reverseLabel, -1, enabled, Modifier.weight(1f), onHold)
         }
-        Slider(
-            value = angle, onValueChange = onAngleChange, enabled = enabled,
-            valueRange = 0f..180f, steps = 35
-        )
-        Button(
-            onClick = onSend, enabled = enabled,
-            modifier = Modifier.align(Alignment.End), contentPadding = PaddingValues(horizontal = 12.dp)
-        ) { Text("发送角度", fontSize = 12.sp) }
     }
+}
+
+@Composable
+private fun HoldButton(label: String, direction: Int, enabled: Boolean, modifier: Modifier, onHold: (Int) -> Unit) {
+    Button(
+        onClick = {},
+        enabled = enabled,
+        modifier = modifier.pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                var started = false
+                try {
+                    down.consume()
+                    started = true
+                    onHold(direction)
+                    do {
+                        val change = awaitPointerEvent(PointerEventPass.Initial)
+                            .changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.pressed) change.consume()
+                        if (change.pressed && (change.position.x < 0f || change.position.y < 0f ||
+                                change.position.x > size.width || change.position.y > size.height)) {
+                            onHold(0)
+                            started = false
+                            break
+                        }
+                    } while (change.pressed)
+                } finally {
+                    if (started) onHold(0)
+                }
+            }
+        },
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+    ) { Text(label, fontSize = 13.sp) }
 }
 
 @Composable

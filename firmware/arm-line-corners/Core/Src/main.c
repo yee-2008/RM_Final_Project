@@ -249,24 +249,22 @@ static void SetWheelTargets(float vx, float vy, float turn, MotionMode nextMode)
   }
 }
 
-/* S 停车，J/M 遥控，A 指定单轴角度，L 开关循迹。只处理及时到达的完整帧。 */
+/* S 停车，J/M 遥控，R 控制五路连续旋转舵机，L 开关循迹。只处理及时到达的完整帧。 */
 static void ReadCommand(uint32_t now)
 {
   if (frameLength == 0U || now - firstByteMs >= REMOTE_TIMEOUT_MS) return;
   frame[frameLength] = '\0';
   if (frame[frameLength - 1U] == '\r') frame[--frameLength] = '\0';
   if (frame[0] == 'S' && frame[1] == '\0') {
+    Arm_Stop();
     BrakeOnRelease(now);
     return;
   }
 
   const char *field = frame + 2;
-  if (frame[1] == ',' && frame[0] == 'A') {
-    int16_t servo, angle;
-    if (ParseInt16(&field, &servo, ',') && ParseInt16(&field, &angle, '\0') &&
-        servo >= 0 && servo < 5 && angle >= 0 && angle <= 180) {
-      Arm_SetAngle((uint8_t)servo, (uint8_t)angle);
-    }
+  if (frame[0] == 'R') {
+    if (frameLength == 7U && frame[1] == ',') Arm_Command(field, firstByteMs);
+    else Arm_Stop();
     return;
   }
 
@@ -328,6 +326,7 @@ static void PollBluetooth(uint32_t now)
   uint8_t byte = (uint8_t)USART1->DR;
   if (errors || byte == 0) {
     discardLine = 1;
+    Arm_Stop();
     StopDrive(now);
   } else if (byte == '\n') {
     if (!discardLine) ReadCommand(now);
@@ -336,6 +335,7 @@ static void PollBluetooth(uint32_t now)
   } else if (!discardLine) {
     if (frameLength >= sizeof(frame) - 1U) {
       discardLine = 1;
+      Arm_Stop();
       StopDrive(now);
     } else {
       if (frameLength == 0) firstByteMs = now;
@@ -508,6 +508,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
     uint32_t now = HAL_GetTick();
     /* 主循环收串口字节，按控制周期更新电机输出。 */
+    Arm_Tick(now);
     PollBluetooth(now);
     uint32_t elapsed = now - lastControlMs;
     if (elapsed >= CONTROL_PERIOD_MS) {

@@ -7,7 +7,7 @@ The iHiter RM final project
 | --- | --- |
 | STM32F407VET6 固件 | [Keil 工程](firmware/cubemx/MDK-ARM/C1_F407.uvprojx) · [CubeMX 配置](firmware/cubemx/C1_F407.ioc) |
 | 接线、编码器与运动标定 | [板级说明](firmware/C1_Bench/README.md) · [参数与使能开关](firmware/cubemx/Core/Inc/c1_settings.h) |
-| C1 双摇杆 8.0 · 中文机械臂与循迹 | [下载 APK](android/downloads/c1-dual-stick-8.0.apk) · [App 使用说明](android/README.md) |
+| C1 双摇杆 9.0 · 中文机械臂点动与循迹 | [下载 APK](android/downloads/c1-dual-stick-9.0.apk) · [App 使用说明](android/README.md) |
 | 08 O 型 · 机械臂与基础循迹 | [Keil 工程](firmware/arm-line/MDK-ARM/08_O_Arm_Line.uvprojx) · [接线与调参](firmware/arm-line/使用说明.md) |
 | 09 O 型 · 机械臂与急弯循迹 | [Keil 工程](firmware/arm-line-corners/MDK-ARM/09_O_Arm_Line_Corners.uvprojx) · [接线与调参](firmware/arm-line-corners/使用说明.md) |
 | C1 双摇杆 7.0 与第 07 个固件 | [APK](android/downloads/c1-dual-stick-7.0.apk) · [HEX](firmware/downloads/C1_F407-dual-stick.hex) · [Keil 工程](firmware/dual-stick/MDK-ARM/07_Bluetooth_Dual_Stick.uvprojx) · [操作步骤](firmware/dual-stick/操作步骤.md) |
