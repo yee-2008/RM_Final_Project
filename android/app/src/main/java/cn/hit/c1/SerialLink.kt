@@ -18,9 +18,10 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     private val writer = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var socket: BluetoothSocket? = null
     @Volatile private var ready = false
-    private var command = "S\n"
+    private var command = "J,0,0,0\n"
     private var stopPending = true
     private var wakePending = false
+    private var lineRequested = false
 
     init {
         // 每 50 ms 重发当前运动指令，供车端判断遥控是否失联。
@@ -51,7 +52,9 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
 
     @Synchronized fun update(frame: String) {
         if (!ready) return
-        command = frame
+        val isManualDrive = frame.startsWith("J,") && frame != "J,0,0,0\n"
+        if (lineRequested && isManualDrive) lineRequested = false
+        command = if (frame == "S\n") "J,0,0,0\n" else frame
         if (frame == "S\n") stopPending = true
         if (!wakePending) {
             wakePending = true
@@ -59,6 +62,43 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
                 synchronized(this) { wakePending = false }
                 transmit()
             }
+        }
+    }
+
+    /** Servo targets are one-shot commands so the 50 ms watchdog never repeats them. */
+    @Synchronized fun arm(index: Int, angle: Int) {
+        if (!ready || index !in 0..4) return
+        enqueueFrame("A,$index,${angle.coerceIn(0, 180)}\n")
+    }
+
+    /** Neutral J heartbeats keep the link alive while the firmware follows the line. */
+    @Synchronized fun startLine() {
+        if (!ready) return
+        lineRequested = true
+        command = "J,0,0,0\n"
+        stopPending = false
+        enqueueFrame("S\nL,1\n")
+    }
+
+    /** Stop line mode before stopping chassis motion. */
+    @Synchronized fun stopLineAndMotion() {
+        val target = socket ?: return
+        lineRequested = false
+        command = "J,0,0,0\n"
+        stopPending = false
+        writer.execute {
+            try {
+                target.outputStream.write("L,0\nS\n".toByteArray(Charsets.US_ASCII))
+            } catch (_: Exception) {
+                failed(target, "连接已断开")
+            }
+        }
+    }
+
+    private fun enqueueFrame(frame: String) {
+        val target = socket ?: return
+        writer.execute {
+            if (ready && socket === target) writeFrame(target, frame)
         }
     }
 
@@ -86,11 +126,12 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
             frame = if (stopPending) "S\n" else command
             stopPending = false
         }
-        try {
-            target.outputStream.write(frame.toByteArray(Charsets.US_ASCII))
-        } catch (e: Exception) {
-            failed(target, "连接已断开")
-        }
+        writeFrame(target, frame)
+    }
+
+    private fun writeFrame(target: BluetoothSocket, frame: String) {
+        try { target.outputStream.write(frame.toByteArray(Charsets.US_ASCII)) }
+        catch (_: Exception) { failed(target, "连接已断开") }
     }
 
     private fun failed(target: BluetoothSocket, message: String) {
@@ -106,14 +147,21 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         ready = false
         val old = socket
         socket = null
-        command = "S\n"
+        command = "J,0,0,0\n"
         stopPending = true
-        try { old?.close() } catch (_: IOException) {}
+        lineRequested = false
+        old?.let { target ->
+            writer.execute {
+                try { target.outputStream.write("L,0\nS\n".toByteArray(Charsets.US_ASCII)) }
+                catch (_: Exception) {}
+                try { target.close() } catch (_: IOException) {}
+            }
+        }
     }
 
     fun close() {
         disconnect()
         connector.shutdownNow()
-        writer.shutdownNow()
+        writer.shutdown()
     }
 }

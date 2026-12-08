@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val Background = Color(0xFF0C141C)
@@ -45,14 +45,14 @@ private enum class ControlPage(val label: String) { CHASSIS("底盘"), ARM("机�
 @Composable
 fun Controls(
     status: String, connected: Boolean, connect: () -> Unit,
-    drive: (Int, Int, Int) -> Unit, moveArm: (Char) -> Unit,
+    drive: (Int, Int, Int) -> Unit, moveArm: (Int, Int) -> Unit,
     stop: () -> Unit, startLine: () -> Unit, playAudio: () -> Unit, pauseAudio: () -> Unit
 ) {
     var page by remember { mutableStateOf(ControlPage.CHASSIS) }
     var automatic by remember { mutableStateOf(false) }
     var translation by remember { mutableStateOf(Translation()) }
     var turn by remember { mutableIntStateOf(0) }
-    var arm by remember { mutableStateOf('-') }
+    var armAngles by remember { mutableStateOf(List(5) { 90f }) }
     var activePointers by remember { mutableIntStateOf(0) }
     var blocked by remember { mutableStateOf(false) }
     var generation by remember { mutableIntStateOf(0) }
@@ -66,11 +66,13 @@ fun Controls(
         blocked = activePointers > 0
         translation = Translation()
         turn = 0
-        arm = '-'
         currentStop()
     }
     fun sendDrive() {
-        if (connected && !blocked) currentDrive(translation.forward, translation.left, turn)
+        if (connected && !blocked) {
+            if (translation.forward != 0 || translation.left != 0 || turn != 0) automatic = false
+            currentDrive(translation.forward, translation.left, turn)
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Teal, onPrimary = Background, surface = Panel, onSurface = Ink)) {
@@ -160,56 +162,65 @@ fun Controls(
                         Modifier.weight(1f).fillMaxWidth().background(Panel, CardShape).border(1.dp, Border, CardShape),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(if (automatic) "正在发送循迹指令" else "循迹模式", color = Ink, fontSize = 22.sp)
+                        Text(if (automatic) "已发送循迹启动指令" else "循迹模式", color = Ink, fontSize = 22.sp)
                         Button(enabled = connected && !blocked, onClick = {
                             if (automatic) reset() else { automatic = true; startLine() }
                         }) { Text(if (automatic) "停止循迹" else "启动循迹") }
+                        Text("启动后松开摇杆即可保持循迹", color = Muted, fontSize = 12.sp)
                     }
                 }
                 ControlPage.ARM -> {
-                    val controls = listOf(
-                        listOf(Triple("升降", '5' to '6', "上升" to "下降"), Triple("夹爪", '7' to '8', "闭合" to "张开")),
-                        listOf(Triple("底座", '1' to '2', "正转" to "反转"), Triple("腕部", '3' to '4', "正转" to "反转"))
-                    )
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        controls.forEach { groups ->
-                            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                groups.forEach { (title, keys, labels) ->
-                                    Row(
-                                        Modifier.weight(1f).fillMaxWidth().background(Panel, CardShape).padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold)
-                                        listOf(keys.first to labels.first, keys.second to labels.second).forEach { (action, label) ->
-                                            val epoch = generation
-                                            Box(
-                                                Modifier.weight(1f).fillMaxHeight().padding(vertical = 7.dp)
-                                                    .background(if (arm == action) Teal else Background, RoundedCornerShape(12.dp))
-                                                    .pointerInput(connected, generation) {
-                                                        detectTapGestures(onPress = {
-                                                            if (connected && !blocked && arm == '-') {
-                                                                arm = action
-                                                                currentArm(arm)
-                                                                try { awaitRelease() } finally {
-                                                                    if (generation == epoch && arm == action) {
-                                                                        arm = '-'
-                                                                        currentArm(arm)
-                                                                    }
-                                                                }
-                                                            }
-                                                        })
-                                                    },
-                                                contentAlignment = Alignment.Center
-                                            ) { Text(label, color = if (arm == action) Background else Teal) }
-                                        }
+                    Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("初始 90° 仅作参考，调节后点“发送角度”才会驱动舵机。", color = Muted, fontSize = 12.sp)
+                        listOf("底座旋转", "腕部摆动", "抬臂 / 降臂", "夹爪开合", "末端旋转")
+                            .chunked(3).forEachIndexed { rowIndex, row ->
+                                Row(
+                                    Modifier.weight(1f).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    row.forEachIndexed { columnIndex, name ->
+                                        val index = rowIndex * 3 + columnIndex
+                                        ServoControl(
+                                            name = name,
+                                            angle = armAngles[index],
+                                            enabled = connected && !blocked,
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            onAngleChange = { value -> armAngles = armAngles.toMutableList().also { it[index] = value } },
+                                            onSend = { currentArm(index, armAngles[index].roundToInt()) }
+                                        )
                                     }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
-                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ServoControl(
+    name: String, angle: Float, enabled: Boolean, modifier: Modifier,
+    onAngleChange: (Float) -> Unit, onSend: () -> Unit
+) {
+    Column(
+        modifier.background(Panel, CardShape).border(1.dp, Border, CardShape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("${angle.roundToInt()}°", color = Teal, fontFamily = FontFamily.Monospace)
+        }
+        Slider(
+            value = angle, onValueChange = onAngleChange, enabled = enabled,
+            valueRange = 0f..180f, steps = 35
+        )
+        Button(
+            onClick = onSend, enabled = enabled,
+            modifier = Modifier.align(Alignment.End), contentPadding = PaddingValues(horizontal = 12.dp)
+        ) { Text("发送角度", fontSize = 12.sp) }
     }
 }
 

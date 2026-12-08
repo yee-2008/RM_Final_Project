@@ -36,9 +36,9 @@ class MainActivity : ComponentActivity() {
                 Controls(
                     status, connected, ::chooseDevice,
                     drive = { vx, vy, turn -> link.update(DriveInput.frame(vx, vy, turn)) },
-                    moveArm = { arm -> link.update("M,0,0,0,$arm\n") },
-                    stop = { link.update("S\n") },
-                    startLine = { link.update("A\n") },
+                    moveArm = { index, angle -> link.arm(index, angle) },
+                    stop = { link.stopLineAndMotion() },
+                    startLine = { link.startLine() },
                     playAudio = { link.audio("P\n") },
                     pauseAudio = { link.audio("Q\n") }
                 )
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
             permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
             return
         }
-        link.update("S\n")
+        link.stopLineAndMotion()
         epoch++
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter?.isEnabled != true) {
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        link.update("S\n")
+        link.stopLineAndMotion()
         epoch++
         super.onPause()
     }
