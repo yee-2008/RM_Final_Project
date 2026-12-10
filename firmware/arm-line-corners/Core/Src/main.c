@@ -101,7 +101,7 @@ volatile float C1_WheelKp = 60.0f;
 volatile float C1_WheelKi = 0.0f;
 volatile float C1_WheelKd = 0.0f;
 /* 循迹低速起步时的静摩擦补偿，单位千分比。设为 0 可关闭。 */
-volatile float C1_LineStartDuty = 350.0f;
+volatile float C1_LineStartDuty = 700.0f;
 
 /* 【速度系数】依次为左前、右前、左后、右后。1.0 表示原目标速度。 */
 /* 左右平移：左摇杆纯向左或向右推。 */
