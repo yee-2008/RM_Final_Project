@@ -1,0 +1,89 @@
+diff --git a/Core/Src/chassis.c b/Core/Src/chassis.c
+--- a/Core/Src/chassis.c
++++ b/Core/Src/chassis.c
+@@ -20,6 +20,7 @@
+ #include "board.h"
+ #include "encoder.h"
+ #include "motor.h"
++#include <math.h>
+
+ /* ─── 速度环参数：台架整定只改这一段 ─────────────────────────────────── */
+
+@@ -36,9 +37,15 @@
+ #define CHASSIS_KP 200.0f
+ #define CHASSIS_KI 0.0f
+
++/* 遥控动作速度比例，可在 Keil Watch 在线修改。顺序：左前、右前、左后、右后。
++   1.0 沿用该轮原目标，0 停该轮，系数只改目标大小。 */
++volatile float C1_StrafeScale[BOARD_WHEEL_COUNT] = {1.1f, 1.1f, 0.9f, 0.9f};   /* 左右平移 */
++volatile float C1_DiagonalScale[BOARD_WHEEL_COUNT] = {1.1f, 1.1f, 0.9f, 0.9f}; /* 45° 斜移 */
++volatile float C1_TurnScale[BOARD_WHEEL_COUNT] = {1.0f, 1.0f, 1.0f, 1.0f};     /* 原地左右转 */
++
+ /* ─── 状态 ──────────────────────────────────────────────────────────── */
+
+-/* 四轮目标转速，目标单位。只有 Chassis_SetVelocity/Chassis_Stop 会写。 */
++/* 四轮目标转速，目标单位。由底盘解算、遥控比例补偿和停车逻辑更新。 */
+ static float wheelTarget[BOARD_WHEEL_COUNT];
+ static float integralDuty[BOARD_WHEEL_COUNT];
+
+@@ -65,6 +72,27 @@
+   wheelTarget[1] = (vx - vy - turn) * trim[1]; /* 右前 */
+   wheelTarget[2] = (vx - vy + turn) * trim[2]; /* 左后 */
+   wheelTarget[3] = (vx + vy - turn) * trim[3]; /* 右后 */
++}
++
++void Chassis_SetManualVelocity(float vx, float vy, float omega)
++{
++  /* 保留底盘原解算和全局磨损补偿，按左杆平移动作优先选系数。 */
++  Chassis_SetVelocity(vx, vy, omega);
++  const volatile float *scale;
++  if (vy != 0.0f)
++    scale = (vx == 0.0f) ? C1_StrafeScale : C1_DiagonalScale;
++  else if (vx == 0.0f && omega != 0.0f)
++    scale = C1_TurnScale;
++  else
++    return;
++
++  /* 每轮单独限幅，避免调高某轮而牵动其余三轮。 */
++  for (uint32_t i = 0; i < BOARD_WHEEL_COUNT; ++i)
++  {
++    const float factor = scale[i];
++    const float target = isfinite(factor) && factor >= 0.0f ? wheelTarget[i] * factor : 0.0f;
++    wheelTarget[i] = fminf(BOARD_TARGET_MAX, fmaxf(-BOARD_TARGET_MAX, target));
++  }
+ }
+
+ void Chassis_Update(float dt)
+diff --git a/Core/Inc/chassis.h b/Core/Inc/chassis.h
+--- a/Core/Inc/chassis.h
++++ b/Core/Inc/chassis.h
+@@ -36,13 +36,16 @@
+ void Chassis_Init(void);
+
+ /*
+- * 设定底盘速度指令（唯一入口）。
++ * 设定底盘速度指令。
+  *   vx    : 前进速度，目标单位（100 = 满刻度），可为负（倒车）。
+  *   vy    : 横移速度，正 = 向右平移。
+  *   omega : 偏航角速度 °/s，正 = 顺时针（俯视，车头向右转）。
+  * 这里只做麦轮解算，不加限幅、不做归一化、不改符号。
+  */
+ void Chassis_SetVelocity(float vx, float vy, float omega);
++
++/* 仅蓝牙手动驾驶使用。调用前由遥控入口归一化，随后按动作补偿分轮目标。 */
++void Chassis_SetManualVelocity(float vx, float vy, float omega);
+
+ /* 速度环：把四轮目标转速和编码器实测转速比，算出占空比写进电机。 */
+ void Chassis_Update(float dt);
+diff --git a/Core/Src/main.c b/Core/Src/main.c
+--- a/Core/Src/main.c
++++ b/Core/Src/main.c
+@@ -106,7 +106,7 @@
+
+   float scale = BOARD_TARGET_MAX / peak;
+   /* turn 是"左轮减右轮"的轮速差，换成角速度交给底盘：ω = turn / 每度对应的差。 */
+-  Chassis_SetVelocity(vx * scale, vy * scale, turn * scale / CHASSIS_NORM_PER_DPS);
++  Chassis_SetManualVelocity(vx * scale, vy * scale, turn * scale / CHASSIS_NORM_PER_DPS);
+ }
+
+ static void StartTracking(void)
