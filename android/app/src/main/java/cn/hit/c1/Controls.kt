@@ -58,6 +58,7 @@ fun Controls(
     var blocked by remember { mutableStateOf(false) }
     var generation by remember { mutableIntStateOf(0) }
     val currentDrive by rememberUpdatedState(drive)
+    var base by remember { mutableIntStateOf(0) }
     var wrist by remember { mutableIntStateOf(90) }
     var tip by remember { mutableIntStateOf(90) }
     val currentStop by rememberUpdatedState(stop)
@@ -172,7 +173,10 @@ fun Controls(
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            RotationPanel("0  底座旋转", enabled, Modifier.weight(1f)) { moveArm(0, it) }
+                            AnglePanel("0  底座旋转", base, enabled, Modifier.weight(1f)) {
+                                base = it
+                                moveArm(0, it)
+                            }
                             RotationPanel("2  升降", enabled, Modifier.weight(1f)) { moveArm(2, it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
