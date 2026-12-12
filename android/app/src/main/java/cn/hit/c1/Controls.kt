@@ -59,7 +59,6 @@ fun Controls(
     var generation by remember { mutableIntStateOf(0) }
     val currentDrive by rememberUpdatedState(drive)
     var base by remember { mutableIntStateOf(0) }
-    var wrist by remember { mutableIntStateOf(90) }
     var tip by remember { mutableIntStateOf(90) }
     val currentStop by rememberUpdatedState(stop)
 
@@ -177,13 +176,14 @@ fun Controls(
                                 base = it
                                 moveArm(0, it)
                             }
-                            RotationPanel("2  升降", enabled, Modifier.weight(1f)) { moveArm(2, it) }
+                            ArmButtons("2  升降  ·  360°", enabled, Modifier.weight(1f),
+                                listOf("左转" to 76, "停止" to 90, "右转" to 104), stopValue = 90
+                            ) { moveArm(2, it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AnglePanel("1  手腕摆动", wrist, enabled, Modifier.weight(1f)) {
-                                wrist = it
-                                moveArm(1, it)
-                            }
+                            ArmButtons("1  手腕摆动", enabled, Modifier.weight(1f),
+                                listOf("30°" to 30, "90°" to 90, "150°" to 150)
+                            ) { moveArm(1, it) }
                             AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
                                 tip = it
                                 moveArm(4, it)
@@ -206,23 +206,25 @@ fun Controls(
 }
 
 @Composable
-private fun RotationPanel(title: String, enabled: Boolean, modifier: Modifier, send: (Int) -> Unit) {
+private fun ArmButtons(
+    title: String, enabled: Boolean, modifier: Modifier,
+    buttons: List<Pair<String, Int>>, stopValue: Int? = null, send: (Int) -> Unit
+) {
     var active by remember { mutableIntStateOf(90) }
     Column(modifier.background(Panel, CardShape).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Text("$title  ·  360°", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            // 连续旋转轴的值表示方向和速度，90 为停转中位。
-            listOf("左转" to 76, "停止" to 90, "右转" to 104).forEach { (label, value) ->
+            buttons.forEach { (label, value) ->
                 Button(enabled = enabled, modifier = Modifier.weight(1f),
                     onClick = { active = value; send(value) },
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = when {
-                            value == 90 -> StopRed
+                            value == stopValue -> StopRed
                             value == active -> Teal
                             else -> Border
                         },
-                        contentColor = if (value == active && value != 90) Background else Ink
+                        contentColor = if (value == active && value != stopValue) Background else Ink
                     )
                 ) { Text(label) }
             }
