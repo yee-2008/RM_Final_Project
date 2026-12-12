@@ -228,15 +228,24 @@ private fun RotationPanel(title: String, enabled: Boolean, modifier: Modifier, s
 
 @Composable
 private fun AnglePanel(title: String, angle: Int, enabled: Boolean, modifier: Modifier, send: (Int) -> Unit) {
-    var preview by remember(angle) { mutableIntStateOf(angle) }
+    var preview by remember { mutableIntStateOf(angle) }
+    var lastSent by remember { mutableLongStateOf(-50L) }
     Column(modifier.background(Panel, CardShape).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("松手发送  $preview°", color = Teal, fontSize = 13.sp)
+            Text("实时发送  $preview°", color = Teal, fontSize = 13.sp)
         }
         Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..180f,
-            onValueChange = { preview = it.roundToInt() },
+            onValueChange = {
+                preview = it.roundToInt()
+                // 9600 波特率下每轴最多每 50 ms 发一次，松手立即补发最终角度。
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (enabled && preview != angle && now - lastSent >= 50L) {
+                    lastSent = now
+                    send(preview)
+                }
+            },
             onValueChangeFinished = { if (enabled) send(preview) })
     }
 }
