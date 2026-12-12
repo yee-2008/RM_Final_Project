@@ -1,6 +1,8 @@
 package cn.hit.c1
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -56,7 +58,8 @@ fun Controls(
     var blocked by remember { mutableStateOf(false) }
     var generation by remember { mutableIntStateOf(0) }
     val currentDrive by rememberUpdatedState(drive)
-    val currentArm by rememberUpdatedState(moveArm)
+    var wrist by remember { mutableIntStateOf(90) }
+    var tip by remember { mutableIntStateOf(90) }
     val currentStop by rememberUpdatedState(stop)
 
     fun reset() {
@@ -164,30 +167,33 @@ fun Controls(
                         Text("启动后松开摇杆即可保持循迹", color = Muted, fontSize = 12.sp)
                     }
                 }
-                ControlPage.ARM -> {
-                    Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("按住转动，松手发回中指令。断联可能不停转，请保持供电开关可触及。", color = Muted, fontSize = 12.sp)
-                        listOf(
-                            Triple(0, "底座旋转", "正转" to "反转"),
-                            Triple(1, "腕部摆动", "正转" to "反转"),
-                            Triple(2, "升降", "上升" to "下降"),
-                            Triple(3, "夹爪", "张开" to "闭合"),
-                            Triple(4, "末端旋转", "正转" to "反转")
-                        ).chunked(2).forEach { row ->
-                                Row(
-                                    Modifier.weight(1f).fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    row.forEach { (index, name, labels) ->
-                                        ServoControl(
-                                            name = name, forwardLabel = labels.first, reverseLabel = labels.second,
-                                            enabled = connected && !blocked,
-                                            modifier = Modifier.weight(1f).fillMaxHeight()
-                                        ) { direction -> currentArm(index, direction) }
-                                    }
-                                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
-                                }
+                ControlPage.ARM -> key(generation) {
+                    val enabled = connected && !blocked
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RotationPanel("0  底座旋转", enabled, Modifier.weight(1f)) { moveArm(0, it) }
+                            RotationPanel("2  升降", enabled, Modifier.weight(1f)) { moveArm(2, it) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AnglePanel("1  手腕摆动", wrist, enabled, Modifier.weight(1f)) {
+                                wrist = it
+                                moveArm(1, it)
                             }
+                            AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
+                                tip = it
+                                moveArm(4, it)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().background(Panel, CardShape).padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("3  夹爪", color = Ink, fontWeight = FontWeight.Bold)
+                            Button(enabled = enabled, onClick = { moveArm(3, 50) }) { Text("闭合  50°") }
+                            Button(enabled = enabled, onClick = { moveArm(3, 0) }) { Text("打开  0°") }
+                            Text("点按持续转动，断联可能不停转", color = Muted, fontSize = 12.sp,
+                                modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -196,55 +202,43 @@ fun Controls(
 }
 
 @Composable
-private fun ServoControl(
-    name: String, forwardLabel: String, reverseLabel: String,
-    enabled: Boolean, modifier: Modifier, onHold: (Int) -> Unit
-) {
-    Column(
-        modifier.background(Panel, CardShape).border(1.dp, Border, CardShape)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HoldButton(forwardLabel, 1, enabled, Modifier.weight(1f), onHold)
-            HoldButton(reverseLabel, -1, enabled, Modifier.weight(1f), onHold)
+private fun RotationPanel(title: String, enabled: Boolean, modifier: Modifier, send: (Int) -> Unit) {
+    var active by remember { mutableIntStateOf(90) }
+    Column(modifier.background(Panel, CardShape).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Text("$title  ·  360°", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // 连续旋转轴的值表示方向和速度，90 为停转中位。
+            listOf("左转" to 76, "停止" to 90, "右转" to 104).forEach { (label, value) ->
+                Button(enabled = enabled, modifier = Modifier.weight(1f),
+                    onClick = { active = value; send(value) },
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = when {
+                            value == 90 -> StopRed
+                            value == active -> Teal
+                            else -> Border
+                        },
+                        contentColor = if (value == active && value != 90) Background else Ink
+                    )
+                ) { Text(label) }
+            }
         }
     }
 }
 
 @Composable
-private fun HoldButton(label: String, direction: Int, enabled: Boolean, modifier: Modifier, onHold: (Int) -> Unit) {
-    Button(
-        onClick = {},
-        enabled = enabled,
-        modifier = modifier.pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                var started = false
-                try {
-                    down.consume()
-                    started = true
-                    onHold(direction)
-                    do {
-                        val change = awaitPointerEvent(PointerEventPass.Initial)
-                            .changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.pressed) change.consume()
-                        if (change.pressed && (change.position.x < 0f || change.position.y < 0f ||
-                                change.position.x > size.width || change.position.y > size.height)) {
-                            onHold(0)
-                            started = false
-                            break
-                        }
-                    } while (change.pressed)
-                } finally {
-                    if (started) onHold(0)
-                }
-            }
-        },
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-    ) { Text(label, fontSize = 13.sp) }
+private fun AnglePanel(title: String, angle: Int, enabled: Boolean, modifier: Modifier, send: (Int) -> Unit) {
+    var preview by remember(angle) { mutableIntStateOf(angle) }
+    Column(modifier.background(Panel, CardShape).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("松手发送  $preview°", color = Teal, fontSize = 13.sp)
+        }
+        Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..180f,
+            onValueChange = { preview = it.roundToInt() },
+            onValueChangeFinished = { if (enabled) send(preview) })
+    }
 }
 
 @Composable
