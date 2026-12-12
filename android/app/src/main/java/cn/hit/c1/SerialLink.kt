@@ -22,7 +22,9 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     private var stopPending = true
     private var wakePending = false
     private var lineRequested = false
-    private val armMotion = CharArray(5) { '0' }
+    private val armMotion = IntArray(5)
+    // S 只停底盘，五轴分别回中。
+    private val stopAll = "S\n" + armMotion.indices.joinToString("") { "H,$it,90\n" }
 
     init {
         // 每 50 ms 重发当前运动指令，供车端判断遥控是否失联。
@@ -42,9 +44,14 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
                 main.post {
                     if (socket === target) {
                         ready = true
+                        enqueueFrame(stopAll)
                         changed("已连接 $label", true)
                     }
                 }
+                // 持续读取 H 指令回报，避免接收区积压。
+                val buffer = ByteArray(256)
+                while (socket === target && target.inputStream.read(buffer) >= 0) {}
+                failed(target, "连接已断开")
             } catch (e: Exception) {
                 failed(target, "连接失败，请检查模块配对和供电")
             }
@@ -69,10 +76,12 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     /** Send the requested direction while held, or zero immediately on release. */
     @Synchronized fun arm(index: Int, direction: Int) {
         if (!ready || index !in 0..4 || direction !in -1..1) return
-        val next = when (direction) { 1 -> '+'; -1 -> '-'; else -> '0' }
-        if (armMotion[index] == next) return
-        armMotion[index] = next
-        enqueueArmFrame()
+        if (armMotion[index] == direction) return
+        armMotion[index] = direction
+        // 104 / 76 对应约 1656 / 1344 us，松手重发一次中位。
+        val angle = 90 + 14 * direction
+        val frame = "H,$index,$angle\n"
+        enqueueFrame(if (direction == 0) frame + frame else frame)
     }
 
     /** Neutral J heartbeats keep the link alive while the firmware follows the line. */
@@ -81,7 +90,7 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         lineRequested = true
         command = "J,0,0,0\n"
         stopPending = false
-        enqueueFrame("S\nL,1\n")
+        enqueueFrame("S\nA\n")
     }
 
     /** Stop line mode before stopping chassis motion. */
@@ -90,10 +99,10 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         lineRequested = false
         command = "J,0,0,0\n"
         stopPending = false
-        armMotion.fill('0')
+        armMotion.fill(0)
         writer.execute {
             try {
-                target.outputStream.write("R,00000\nL,0\nS\n".toByteArray(Charsets.US_ASCII))
+                target.outputStream.write(stopAll.toByteArray(Charsets.US_ASCII))
             } catch (_: Exception) {
                 failed(target, "连接已断开")
             }
@@ -104,28 +113,6 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         val target = socket ?: return
         writer.execute {
             if (ready && socket === target) writeFrame(target, frame)
-        }
-    }
-
-    private fun enqueueArmFrame() {
-        val target = socket ?: return
-        writer.execute {
-            val state = synchronized(this) { armMotion.concatToString() }
-            if (ready && socket === target) writeFrame(target, "R,$state\n")
-        }
-    }
-
-    @Synchronized fun audio(frame: String) {
-        if (!ready) return
-        val target = socket ?: return
-        writer.execute {
-            if (ready && socket === target) {
-                try {
-                    target.outputStream.write(frame.toByteArray(Charsets.US_ASCII))
-                } catch (e: Exception) {
-                    failed(target, "连接已断开")
-                }
-            }
         }
     }
 
@@ -140,8 +127,6 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
             stopPending = false
         }
         writeFrame(target, frame)
-        val armState = synchronized(this) { armMotion.concatToString() }
-        if (armState.any { it != '0' }) writeFrame(target, "R,$armState\n")
     }
 
     private fun writeFrame(target: BluetoothSocket, frame: String) {
@@ -165,10 +150,10 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         command = "J,0,0,0\n"
         stopPending = true
         lineRequested = false
-        armMotion.fill('0')
+        armMotion.fill(0)
         old?.let { target ->
             writer.execute {
-                try { target.outputStream.write("R,00000\nL,0\nS\n".toByteArray(Charsets.US_ASCII)) }
+                try { target.outputStream.write(stopAll.toByteArray(Charsets.US_ASCII)) }
                 catch (_: Exception) {}
                 try { target.close() } catch (_: IOException) {}
             }

@@ -38,9 +38,7 @@ class MainActivity : ComponentActivity() {
                     drive = { vx, vy, turn -> link.update(DriveInput.frame(vx, vy, turn)) },
                     moveArm = { index, angle -> link.arm(index, angle) },
                     stop = { link.stopLineAndMotion() },
-                    startLine = { link.startLine() },
-                    playAudio = { link.audio("P\n") },
-                    pauseAudio = { link.audio("Q\n") }
+                    startLine = { link.startLine() }
                 )
             }
         }

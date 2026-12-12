@@ -46,7 +46,7 @@ private enum class ControlPage(val label: String) { CHASSIS("底盘"), ARM("机�
 fun Controls(
     status: String, connected: Boolean, connect: () -> Unit,
     drive: (Int, Int, Int) -> Unit, moveArm: (Int, Int) -> Unit,
-    stop: () -> Unit, startLine: () -> Unit, playAudio: () -> Unit, pauseAudio: () -> Unit
+    stop: () -> Unit, startLine: () -> Unit
 ) {
     var page by remember { mutableStateOf(ControlPage.CHASSIS) }
     var automatic by remember { mutableStateOf(false) }
@@ -95,7 +95,7 @@ fun Controls(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("C1 双摇杆", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("C1 · car2", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.size(7.dp).background(if (connected) Teal else Muted, CircleShape))
                 Text(status, color = if (connected) Teal else Muted, fontSize = 12.sp, maxLines = 1,
@@ -122,10 +122,6 @@ fun Controls(
                     ) { Text(next.label, fontSize = 12.sp) }
                 }
                 Spacer(Modifier.weight(1f))
-                if (page != ControlPage.CHASSIS) {
-                    TextButton(onClick = playAudio, enabled = connected) { Text("播放") }
-                    TextButton(onClick = pauseAudio, enabled = connected) { Text("暂停") }
-                }
             }
 
             when (page) {
@@ -170,7 +166,7 @@ fun Controls(
                 }
                 ControlPage.ARM -> {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("按住按钮转动，松手立即停止。夹爪为 360°舵机。", color = Muted, fontSize = 12.sp)
+                        Text("按住转动，松手发回中指令。断联可能不停转，请保持供电开关可触及。", color = Muted, fontSize = 12.sp)
                         listOf(
                             Triple(0, "底座旋转", "正转" to "反转"),
                             Triple(1, "腕部摆动", "正转" to "反转"),
