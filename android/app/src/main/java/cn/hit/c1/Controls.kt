@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -181,13 +182,10 @@ fun Controls(
                             ) { moveArm(2, it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            var wrist by remember { mutableIntStateOf(90) }
-                            AnglePanel("1  手腕 · 松手停止", wrist, enabled, Modifier.weight(1f),
-                                valueRange = 70f..110f, returnTo = 90
-                            ) {
-                                wrist = it
-                                moveArm(1, it)
-                            }
+                            ArmButtons("1  手腕 · 松手停止", enabled, Modifier.weight(1f),
+                                listOf("70°" to 70, "90°" to 90, "110°" to 110),
+                                stopValue = 90, holdToRun = true
+                            ) { moveArm(1, it) }
                             AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
                                 tip = it
                                 moveArm(4, it)
@@ -212,15 +210,34 @@ fun Controls(
 @Composable
 private fun ArmButtons(
     title: String, enabled: Boolean, modifier: Modifier,
-    buttons: List<Pair<String, Int>>, stopValue: Int? = null, send: (Int) -> Unit
+    buttons: List<Pair<String, Int>>, stopValue: Int, holdToRun: Boolean = false, send: (Int) -> Unit
 ) {
-    var active by remember { mutableIntStateOf(90) }
+    var active by remember { mutableIntStateOf(stopValue) }
+    val currentSend by rememberUpdatedState(send)
     Column(modifier.background(Panel, CardShape).padding(horizontal = 10.dp, vertical = 4.dp)) {
         Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             buttons.forEach { (label, value) ->
-                Button(enabled = enabled, modifier = Modifier.weight(1f),
-                    onClick = { active = value; send(value) },
+                val press = if (holdToRun && enabled) Modifier.pointerInput(value) {
+                    awaitEachGesture {
+                        awaitFirstDown(pass = PointerEventPass.Initial)
+                        active = value
+                        currentSend(value)
+                        try {
+                            waitForUpOrCancellation(PointerEventPass.Initial)
+                        } finally {
+                            active = stopValue
+                            currentSend(stopValue)
+                        }
+                    }
+                } else Modifier
+                Button(enabled = enabled, modifier = Modifier.weight(1f).then(press),
+                    onClick = {
+                        if (!holdToRun) {
+                            active = value
+                            send(value)
+                        }
+                    },
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = when {
@@ -239,7 +256,6 @@ private fun ArmButtons(
 @Composable
 private fun AnglePanel(
     title: String, angle: Int, enabled: Boolean, modifier: Modifier,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..180f, returnTo: Int? = null,
     send: (Int) -> Unit
 ) {
     var preview by remember { mutableIntStateOf(angle) }
@@ -250,18 +266,17 @@ private fun AnglePanel(
             Spacer(Modifier.weight(1f))
             Text("实时发送  $preview°", color = Teal, fontSize = 13.sp)
         }
-        Slider(value = preview.toFloat(), enabled = enabled, valueRange = valueRange,
+        Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..180f,
             onValueChange = {
                 preview = it.roundToInt()
-                // 拖动时每 50 ms 发送一次，回中停止和松手立即发送。
+                // 拖动时每 50 ms 发送一次，松手立即发送。
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (enabled && preview != angle && (preview == returnTo || now - lastSent >= 50L)) {
+                if (enabled && preview != angle && now - lastSent >= 50L) {
                     lastSent = now
                     send(preview)
                 }
             },
             onValueChangeFinished = {
-                preview = returnTo ?: preview
                 if (enabled) send(preview)
             })
     }
