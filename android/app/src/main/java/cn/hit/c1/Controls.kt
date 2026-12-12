@@ -183,7 +183,7 @@ fun Controls(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             var wrist by remember { mutableIntStateOf(90) }
                             AnglePanel("1  手腕 · 松手停止", wrist, enabled, Modifier.weight(1f),
-                                valueRange = 80f..100f, returnTo = 90
+                                valueRange = 70f..110f, returnTo = 90
                             ) {
                                 wrist = it
                                 moveArm(1, it)
