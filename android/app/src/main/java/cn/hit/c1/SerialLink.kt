@@ -22,8 +22,8 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     private var stopPending = true
     private var wakePending = false
     private var lineRequested = false
-    // 仅升降轴连续旋转，停止时其余各轴保持位置。
-    private val stopAll = "S\nH,2,90\n"
+    // 手腕和升降回中停转，停止时其余各轴保持位置。
+    private val stopAll = "S\nH,1,90\nH,2,90\n"
 
     init {
         // 每 50 ms 重发当前运动指令，供车端判断遥控是否失联。
@@ -75,7 +75,7 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     @Synchronized fun arm(index: Int, angle: Int) {
         if (!ready || index !in 0..4 || angle !in 0..180) return
         val frame = "H,$index,$angle\n"
-        val stopping = index == 2 && angle == 90
+        val stopping = (index == 1 || index == 2) && angle == 90
         enqueueFrame(if (stopping) frame + frame else frame)
     }
 

@@ -174,16 +174,20 @@ fun Controls(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AnglePanel("0  底座旋转", base, enabled, Modifier.weight(1f)) {
                                 base = it
-                                moveArm(0, it)
+                                moveArm(0, 180 - it)
                             }
                             ArmButtons("2  升降  ·  360°", enabled, Modifier.weight(1f),
                                 listOf("左转" to 76, "停止" to 90, "右转" to 104), stopValue = 90
                             ) { moveArm(2, it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ArmButtons("1  手腕摆动", enabled, Modifier.weight(1f),
-                                listOf("60°" to 60, "90°" to 90, "120°" to 120)
-                            ) { moveArm(1, it) }
+                            var wrist by remember { mutableIntStateOf(90) }
+                            AnglePanel("1  手腕 · 松手停止", wrist, enabled, Modifier.weight(1f),
+                                valueRange = 80f..100f, returnTo = 90
+                            ) {
+                                wrist = it
+                                moveArm(1, it)
+                            }
                             AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
                                 tip = it
                                 moveArm(4, it)
@@ -233,7 +237,11 @@ private fun ArmButtons(
 }
 
 @Composable
-private fun AnglePanel(title: String, angle: Int, enabled: Boolean, modifier: Modifier, send: (Int) -> Unit) {
+private fun AnglePanel(
+    title: String, angle: Int, enabled: Boolean, modifier: Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..180f, returnTo: Int? = null,
+    send: (Int) -> Unit
+) {
     var preview by remember { mutableIntStateOf(angle) }
     var lastSent by remember { mutableLongStateOf(-50L) }
     Column(modifier.background(Panel, CardShape).padding(horizontal = 12.dp, vertical = 4.dp)) {
@@ -242,17 +250,20 @@ private fun AnglePanel(title: String, angle: Int, enabled: Boolean, modifier: Mo
             Spacer(Modifier.weight(1f))
             Text("实时发送  $preview°", color = Teal, fontSize = 13.sp)
         }
-        Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..180f,
+        Slider(value = preview.toFloat(), enabled = enabled, valueRange = valueRange,
             onValueChange = {
                 preview = it.roundToInt()
-                // 9600 波特率下每轴最多每 50 ms 发一次，松手立即补发最终角度。
+                // 拖动时每 50 ms 发送一次，回中停止和松手立即发送。
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (enabled && preview != angle && now - lastSent >= 50L) {
+                if (enabled && preview != angle && (preview == returnTo || now - lastSent >= 50L)) {
                     lastSent = now
                     send(preview)
                 }
             },
-            onValueChangeFinished = { if (enabled) send(preview) })
+            onValueChangeFinished = {
+                preview = returnTo ?: preview
+                if (enabled) send(preview)
+            })
     }
 }
 
