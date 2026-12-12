@@ -182,7 +182,7 @@ fun Controls(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ArmButtons("1  手腕摆动", enabled, Modifier.weight(1f),
-                                listOf("30°" to 30, "90°" to 90, "150°" to 150)
+                                listOf("60°" to 60, "90°" to 90, "120°" to 120)
                             ) { moveArm(1, it) }
                             AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
                                 tip = it
