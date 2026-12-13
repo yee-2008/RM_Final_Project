@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,6 +59,7 @@ fun Controls(
     var generation by remember { mutableIntStateOf(0) }
     val currentDrive by rememberUpdatedState(drive)
     var base by remember { mutableIntStateOf(0) }
+    var wrist by remember { mutableIntStateOf(90) }
     var tip by remember { mutableIntStateOf(90) }
     val currentStop by rememberUpdatedState(stop)
 
@@ -182,10 +182,10 @@ fun Controls(
                             ) { moveArm(2, it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ArmButtons("1  手腕 · 松手停止", enabled, Modifier.weight(1f),
-                                listOf("左转" to 70, "90°" to 90, "右转" to 110),
-                                stopValue = 90, holdToRun = true
-                            ) { moveArm(1, it) }
+                            AnglePanel("1  手腕摆动", wrist, enabled, Modifier.weight(1f)) {
+                                wrist = it
+                                moveArm(1, it)
+                            }
                             AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
                                 tip = it
                                 moveArm(4, it)
@@ -210,34 +210,15 @@ fun Controls(
 @Composable
 private fun ArmButtons(
     title: String, enabled: Boolean, modifier: Modifier,
-    buttons: List<Pair<String, Int>>, stopValue: Int, holdToRun: Boolean = false, send: (Int) -> Unit
+    buttons: List<Pair<String, Int>>, stopValue: Int, send: (Int) -> Unit
 ) {
     var active by remember { mutableIntStateOf(stopValue) }
-    val currentSend by rememberUpdatedState(send)
     Column(modifier.background(Panel, CardShape).padding(horizontal = 10.dp, vertical = 4.dp)) {
         Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             buttons.forEach { (label, value) ->
-                val press = if (holdToRun && enabled) Modifier.pointerInput(value) {
-                    awaitEachGesture {
-                        awaitFirstDown(pass = PointerEventPass.Initial)
-                        active = value
-                        currentSend(value)
-                        try {
-                            waitForUpOrCancellation(PointerEventPass.Initial)
-                        } finally {
-                            active = stopValue
-                            currentSend(stopValue)
-                        }
-                    }
-                } else Modifier
-                Button(enabled = enabled, modifier = Modifier.weight(1f).then(press),
-                    onClick = {
-                        if (!holdToRun) {
-                            active = value
-                            send(value)
-                        }
-                    },
+                Button(enabled = enabled, modifier = Modifier.weight(1f),
+                    onClick = { active = value; send(value) },
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = when {
