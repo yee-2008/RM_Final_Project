@@ -42,7 +42,7 @@ private val Blue = Color(0xFF83B8FF)
 private val StopRed = Color(0xFFBE3D48)
 private val CardShape = RoundedCornerShape(18.dp)
 
-private enum class ControlPage(val label: String) { CHASSIS("底盘"), ARM("机械臂"), LINE("循迹") }
+private enum class ControlPage(val label: String) { CHASSIS("底盘"), ARM("机械臂"), LINE("循迹"), AUTO("自动") }
 
 @Composable
 fun Controls(
@@ -113,22 +113,38 @@ fun Controls(
 
             Row(
                 Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ControlPage.entries.forEach { next ->
-                    FilledTonalButton(
-                        onClick = { if (page != next) { reset(); page = next } },
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (page == next) Teal else Panel,
-                            contentColor = if (page == next) Background else Muted
-                        ),
-                        contentPadding = PaddingValues(horizontal = 13.dp)
-                    ) { Text(next.label, fontSize = 12.sp) }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ControlPage.entries.forEach { next ->
+                        FilledTonalButton(
+                            onClick = { if (page != next) { reset(); page = next } },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (page == next) Teal else Panel,
+                                contentColor = if (page == next) Background else Muted
+                            ),
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) { Text(next.label, fontSize = 12.sp, maxLines = 1) }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
+                if (page == ControlPage.ARM) {
+                    val enabled = connected && !blocked
+                    Row(Modifier.weight(1f).background(Panel, CardShape).padding(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("3  夹爪", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Button(enabled = enabled, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            onClick = { moveArm(3, 50) }) { Text("闭合  50°") }
+                        Button(enabled = enabled, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            onClick = { moveArm(3, 0) }) { Text("打开  0°") }
+                    }
+                }
             }
 
             when (page) {
+                ControlPage.AUTO -> Unit
                 ControlPage.CHASSIS -> {
                     val stickGeneration = generation
                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -191,15 +207,7 @@ fun Controls(
                                 moveArm(4, it)
                             }
                         }
-                        Row(Modifier.fillMaxWidth().background(Panel, CardShape).padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("3  夹爪", color = Ink, fontWeight = FontWeight.Bold)
-                            Button(enabled = enabled, onClick = { moveArm(3, 50) }) { Text("闭合  50°") }
-                            Button(enabled = enabled, onClick = { moveArm(3, 0) }) { Text("打开  0°") }
-                            Text("点按持续转动，断联可能不停转", color = Muted, fontSize = 12.sp,
-                                modifier = Modifier.weight(1f))
-                        }
+                        Text("点按持续转动，断联可能不停转", color = Muted, fontSize = 12.sp)
                     }
                 }
             }
