@@ -192,7 +192,7 @@ fun Controls(
                                 moveArm(0, 180 - it)
                             }
                             ArmButtons("2  升降  ·  360°", enabled, Modifier.weight(1f),
-                                listOf("上升" to 76, "停止" to 90, "下降" to 104), stopValue = 90
+                                listOf("上升" to 76, "下降" to 104), stopValue = 90
                             ) { moveArm(2, it) }
                         }
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -223,7 +223,7 @@ private fun ArmButtons(
         Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             buttons.forEach { (label, value) ->
-                val hold = if (enabled && value != stopValue) Modifier.pointerInput(value) {
+                val hold = if (enabled) Modifier.pointerInput(value) {
                     awaitEachGesture {
                         val down = awaitFirstDown(pass = PointerEventPass.Initial)
                         if (active != stopValue) return@awaitEachGesture
@@ -244,20 +244,11 @@ private fun ArmButtons(
                     }
                 } else Modifier
                 Button(enabled = enabled, modifier = Modifier.weight(1f).then(hold),
-                    onClick = {
-                        if (value == stopValue) {
-                            active = stopValue
-                            send(stopValue)
-                        }
-                    },
+                    onClick = {},
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = when {
-                            value == stopValue -> StopRed
-                            value == active -> Teal
-                            else -> Border
-                        },
-                        contentColor = if (value == active && value != stopValue) Background else Ink
+                        containerColor = if (value == active) Teal else Border,
+                        contentColor = if (value == active) Background else Ink
                     )
                 ) { Text(label) }
             }
