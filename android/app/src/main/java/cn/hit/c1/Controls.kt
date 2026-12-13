@@ -1,8 +1,6 @@
 package cn.hit.c1
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -186,9 +184,9 @@ fun Controls(
                 }
                 ControlPage.ARM -> key(generation) {
                     val enabled = connected && !blocked
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    Column(Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AnglePanel("0  底座旋转", base, enabled, Modifier.weight(1f)) {
                                 base = it
                                 moveArm(0, 180 - it)
@@ -197,7 +195,7 @@ fun Controls(
                                 listOf("上升" to 76, "停止" to 90, "下降" to 104), stopValue = 90
                             ) { moveArm(2, it) }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AnglePanel("1  手腕摆动", wrist, enabled, Modifier.weight(1f)) {
                                 wrist = it
                                 moveArm(1, it)
@@ -207,7 +205,6 @@ fun Controls(
                                 moveArm(4, it)
                             }
                         }
-                        Text("点按持续转动，断联可能不停转", color = Muted, fontSize = 12.sp)
                     }
                 }
             }
@@ -221,12 +218,38 @@ private fun ArmButtons(
     buttons: List<Pair<String, Int>>, stopValue: Int, send: (Int) -> Unit
 ) {
     var active by remember { mutableIntStateOf(stopValue) }
+    val currentSend by rememberUpdatedState(send)
     Column(modifier.background(Panel, CardShape).padding(horizontal = 10.dp, vertical = 4.dp)) {
         Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             buttons.forEach { (label, value) ->
-                Button(enabled = enabled, modifier = Modifier.weight(1f),
-                    onClick = { active = value; send(value) },
+                val hold = if (enabled && value != stopValue) Modifier.pointerInput(value) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                        if (active != stopValue) return@awaitEachGesture
+                        active = value
+                        try {
+                            currentSend(value)
+                            while (true) {
+                                val change = awaitPointerEvent(PointerEventPass.Initial)
+                                    .changes.firstOrNull { it.id == down.id } ?: break
+                                val pos = change.position
+                                if (!change.pressed || pos.x < 0 || pos.y < 0 ||
+                                    pos.x >= size.width || pos.y >= size.height) break
+                            }
+                        } finally {
+                            active = stopValue
+                            currentSend(stopValue)
+                        }
+                    }
+                } else Modifier
+                Button(enabled = enabled, modifier = Modifier.weight(1f).then(hold),
+                    onClick = {
+                        if (value == stopValue) {
+                            active = stopValue
+                            send(stopValue)
+                        }
+                    },
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = when {
