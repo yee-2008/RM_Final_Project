@@ -46,7 +46,7 @@ private enum class ControlPage(val label: String) { CHASSIS("底盘"), ARM("机�
 fun Controls(
     status: String, connected: Boolean, connect: () -> Unit,
     drive: (Int, Int, Int) -> Unit, moveArm: (Int, Int) -> Unit,
-    stop: () -> Unit, startLine: () -> Unit
+    stop: (Boolean) -> Unit, startLine: () -> Unit
 ) {
     var page by remember { mutableStateOf(ControlPage.CHASSIS) }
     var automatic by remember { mutableStateOf(false) }
@@ -58,16 +58,16 @@ fun Controls(
     val currentDrive by rememberUpdatedState(drive)
     var base by remember { mutableIntStateOf(0) }
     var wrist by remember { mutableIntStateOf(90) }
-    var tip by remember { mutableIntStateOf(90) }
+    var tip by remember { mutableIntStateOf(135) }
     val currentStop by rememberUpdatedState(stop)
 
-    fun reset() {
+    fun reset(all: Boolean = false) {
         automatic = false
         generation++
         blocked = activePointers > 0
         translation = Translation()
         turn = 0
-        currentStop()
+        currentStop(all)
     }
     fun sendDrive() {
         if (connected && !blocked) {
@@ -104,7 +104,7 @@ fun Controls(
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
                 OutlinedButton(onClick = connect) { Text(if (connected) "连接管理" else "连接设备") }
                 Button(
-                    onClick = ::reset,
+                    onClick = { reset(all = true) },
                     colors = ButtonDefaults.buttonColors(containerColor = StopRed, contentColor = Color.White)
                 ) { Text("停止", fontWeight = FontWeight.Bold) }
             }
@@ -125,7 +125,7 @@ fun Controls(
                         ) { Text(next.label, fontSize = 12.sp, maxLines = 1) }
                     }
                 }
-                if (page == ControlPage.ARM) {
+                if (page == ControlPage.ARM) key(generation) {
                     val enabled = connected && !blocked
                     Row(Modifier.weight(1f).background(Panel, CardShape).padding(horizontal = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -183,26 +183,30 @@ fun Controls(
                     }
                 }
                 ControlPage.ARM -> key(generation) {
+                    val armGeneration = generation
                     val enabled = connected && !blocked
                     Column(Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AnglePanel("0  底座旋转", base, enabled, Modifier.weight(1f)) {
+                                if (armGeneration != generation) return@AnglePanel
                                 base = it
                                 moveArm(0, 180 - it)
                             }
                             ArmButtons("2  升降  ·  360°", enabled, Modifier.weight(1f),
                                 listOf("上升" to 76, "下降" to 104), stopValue = 90
-                            ) { moveArm(2, it) }
+                            ) { if (armGeneration == generation) moveArm(2, it) }
                         }
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AnglePanel("1  手腕摆动", wrist, enabled, Modifier.weight(1f)) {
+                                if (armGeneration != generation) return@AnglePanel
                                 wrist = it
                                 moveArm(1, it)
                             }
-                            AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
+                            AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f), maxAngle = 270) {
+                                if (armGeneration != generation) return@AnglePanel
                                 tip = it
-                                moveArm(4, it)
+                                moveArm(4, (it * 2 + 1) / 3)
                             }
                         }
                     }
@@ -259,7 +263,7 @@ private fun ArmButtons(
 @Composable
 private fun AnglePanel(
     title: String, angle: Int, enabled: Boolean, modifier: Modifier,
-    send: (Int) -> Unit
+    maxAngle: Int = 180, send: (Int) -> Unit
 ) {
     var preview by remember { mutableIntStateOf(angle) }
     var lastSent by remember { mutableLongStateOf(-50L) }
@@ -269,7 +273,7 @@ private fun AnglePanel(
             Spacer(Modifier.weight(1f))
             Text("实时发送  $preview°", color = Teal, fontSize = 13.sp)
         }
-        Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..180f,
+        Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..maxAngle.toFloat(),
             onValueChange = {
                 preview = it.roundToInt()
                 // 拖动时每 50 ms 发送一次，松手立即发送。

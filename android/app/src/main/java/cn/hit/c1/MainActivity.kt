@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                     feedback ?: current?.status ?: "未连接", connected, ::chooseDevice,
                     drive = { vx, vy, turn -> link?.update(DriveInput.frame(vx, vy, turn)) },
                     moveArm = { index, angle -> link?.arm(index, angle) },
-                    stop = { link?.stopLineAndMotion() },
+                    stop = { all -> link?.stopLineAndMotion(all) },
                     startLine = { link?.startLine() }
                 )
             }

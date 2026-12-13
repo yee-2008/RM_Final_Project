@@ -22,8 +22,9 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     private var stopPending = true
     private var wakePending = false
     private var lineRequested = false
-    // 仅升降轴回中停转，停止时其余各轴保持位置。
-    private val stopAll = "S\nH,2,90\n"
+    @Volatile private var commandEpoch = 0L
+    // 切页和后台只停底盘与升降，红色总停另发 S,ALL。
+    private val stopMotion = "S\nH,2,90\n"
 
     init {
         // 每 50 ms 重发当前运动指令，供车端判断遥控是否失联。
@@ -42,7 +43,7 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
                 main.post {
                     if (socket === target) {
                         ready = true
-                        enqueueFrame(stopAll)
+                        enqueueFrame(stopMotion)
                         changed("已连接 $label", true)
                     }
                 }
@@ -88,24 +89,21 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     }
 
     /** Stop line mode before stopping chassis motion. */
-    @Synchronized fun stopLineAndMotion() {
+    @Synchronized fun stopLineAndMotion(all: Boolean = false) {
         val target = socket ?: return
         lineRequested = false
         command = "J,0,0,0\n"
         stopPending = false
-        writer.execute {
-            try {
-                target.outputStream.write(stopAll.toByteArray(Charsets.US_ASCII))
-            } catch (_: Exception) {
-                failed(target, "连接已断开")
-            }
-        }
+        commandEpoch++
+        val frame = if (all) "S,ALL\nS,ALL\n" else stopMotion
+        writer.execute { writeFrame(target, frame) }
     }
 
     private fun enqueueFrame(frame: String) {
         val target = socket ?: return
+        val epoch = commandEpoch
         writer.execute {
-            if (ready && socket === target) writeFrame(target, frame)
+            if (epoch == commandEpoch && ready && socket === target) writeFrame(target, frame)
         }
     }
 
@@ -144,7 +142,7 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
         lineRequested = false
         old?.let { target ->
             writer.execute {
-                try { target.outputStream.write(stopAll.toByteArray(Charsets.US_ASCII)) }
+                try { target.outputStream.write(stopMotion.toByteArray(Charsets.US_ASCII)) }
                 catch (_: Exception) {}
                 try { target.close() } catch (_: IOException) {}
             }
