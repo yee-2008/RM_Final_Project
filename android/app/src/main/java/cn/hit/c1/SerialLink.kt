@@ -36,7 +36,6 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
             UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"))
         val label = device.name ?: device.address
         socket = target
-        changed("正在连接 $label", false)
         connector.execute {
             try {
                 target.connect()
@@ -47,7 +46,7 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
                         changed("已连接 $label", true)
                     }
                 }
-                // 持续读取 H 指令回报，避免接收区积压。
+                // 阻塞读取以检测远端关闭。
                 val buffer = ByteArray(256)
                 while (socket === target && target.inputStream.read(buffer) >= 0) {}
                 failed(target, "连接已断开")
@@ -131,7 +130,6 @@ internal class SerialLink(private val changed: (String, Boolean) -> Unit) {
     private fun failed(target: BluetoothSocket, message: String) {
         main.post {
             if (socket === target) {
-                disconnect()
                 changed(message, false)
             }
         }
