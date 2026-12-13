@@ -13,8 +13,10 @@ internal object DriveInput {
     private const val DEAD_ZONE = 0.16f
     private const val DIAGONAL = 0.70710678f
 
-    private fun strength(distance: Float): Int =
-        (((distance.coerceAtMost(1f) - DEAD_ZONE).coerceAtLeast(0f) / (1f - DEAD_ZONE)) * 100f).roundToInt()
+    private fun strength(distance: Float): Int {
+        val travel = (distance - DEAD_ZONE).coerceAtLeast(0f) / (1f - DEAD_ZONE)
+        return (travel * 1.30f * 100f).roundToInt().coerceAtMost(100)
+    }
 
     // 屏幕 X 向右、Y 向下。正 vx 向前，正 vy 向左。
     fun translation(x: Float, y: Float): Translation {
