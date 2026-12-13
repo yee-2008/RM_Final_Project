@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,7 +59,7 @@ fun Controls(
     val currentDrive by rememberUpdatedState(drive)
     var base by remember { mutableIntStateOf(0) }
     var wrist by remember { mutableIntStateOf(90) }
-    var tip by remember { mutableIntStateOf(135) }
+    var tip by remember { mutableIntStateOf(90) }
     val currentStop by rememberUpdatedState(stop)
 
     fun reset(all: Boolean = false) {
@@ -198,15 +199,16 @@ fun Controls(
                             ) { if (armGeneration == generation) moveArm(2, it) }
                         }
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AnglePanel("1  手腕摆动", wrist, enabled, Modifier.weight(1f)) {
+                            AnglePanel("1  手腕摆动", wrist, enabled, Modifier.weight(1f),
+                                marks = listOf(30, 90, 150)) {
                                 if (armGeneration != generation) return@AnglePanel
                                 wrist = it
                                 moveArm(1, it)
                             }
-                            AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f), maxAngle = 270) {
+                            AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
                                 if (armGeneration != generation) return@AnglePanel
                                 tip = it
-                                moveArm(4, (it * 2 + 1) / 3)
+                                moveArm(4, it)
                             }
                         }
                     }
@@ -263,9 +265,10 @@ private fun ArmButtons(
 @Composable
 private fun AnglePanel(
     title: String, angle: Int, enabled: Boolean, modifier: Modifier,
-    maxAngle: Int = 180, send: (Int) -> Unit
+    marks: List<Int> = listOf(90), send: (Int) -> Unit
 ) {
     var preview by remember { mutableIntStateOf(angle) }
+    var tapMark by remember { mutableStateOf<Int?>(null) }
     var lastSent by remember { mutableLongStateOf(-50L) }
     Column(modifier.background(Panel, CardShape).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,17 +276,45 @@ private fun AnglePanel(
             Spacer(Modifier.weight(1f))
             Text("实时发送  $preview°", color = Teal, fontSize = 13.sp)
         }
-        Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..maxAngle.toFloat(),
+        Slider(value = preview.toFloat(), enabled = enabled, valueRange = 0f..180f,
+            modifier = Modifier.fillMaxWidth()
+                .drawWithContent {
+                    drawContent()
+                    for (mark in marks) {
+                        val point = Offset(size.width * mark / 180f, center.y)
+                        drawCircle(Panel, 5.dp.toPx(), point)
+                        drawCircle(if (enabled) Teal else Muted, 3.5.dp.toPx(), point)
+                    }
+                }
+                .pointerInput(enabled, marks) {
+                    if (!enabled) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                        tapMark = marks.firstOrNull {
+                            kotlin.math.abs(down.position.x - size.width * it / 180f) <= 18.dp.toPx()
+                        }
+                        while (tapMark != null) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial)
+                                .changes.firstOrNull { it.id == down.id } ?: break
+                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                tapMark = null
+                            }
+                            if (!change.pressed) break
+                        }
+                    }
+                },
             onValueChange = {
-                preview = it.roundToInt()
+                preview = tapMark ?: it.roundToInt()
                 // 拖动时每 50 ms 发送一次，松手立即发送。
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (enabled && preview != angle && now - lastSent >= 50L) {
+                if (enabled && tapMark == null && preview != angle && now - lastSent >= 50L) {
                     lastSent = now
                     send(preview)
                 }
             },
             onValueChangeFinished = {
+                preview = tapMark ?: preview
+                tapMark = null
                 if (enabled) send(preview)
             })
     }
