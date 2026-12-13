@@ -178,12 +178,12 @@ fun Controls(
                                 moveArm(0, 180 - it)
                             }
                             ArmButtons("2  升降  ·  360°", enabled, Modifier.weight(1f),
-                                listOf("左转" to 76, "停止" to 90, "右转" to 104), stopValue = 90
+                                listOf("上升" to 76, "停止" to 90, "下降" to 104), stopValue = 90
                             ) { moveArm(2, it) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ArmButtons("1  手腕 · 松手停止", enabled, Modifier.weight(1f),
-                                listOf("70°" to 70, "90°" to 90, "110°" to 110),
+                                listOf("左转" to 70, "90°" to 90, "右转" to 110),
                                 stopValue = 90, holdToRun = true
                             ) { moveArm(1, it) }
                             AnglePanel("4  末端旋转", tip, enabled, Modifier.weight(1f)) {
